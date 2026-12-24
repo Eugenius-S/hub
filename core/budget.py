@@ -25,7 +25,7 @@ withdrawn (core/reducer.py, owner.settings).
 """
 import os
 
-from core import coretext, forms, i18n, poolbusy
+from core import coretext, forms, i18n, poolbusy, sessionrows
 from core.coretext import T
 
 ECONOMY_AT = 0.85   # the default economy threshold (budget.economy_at in hub.json)
@@ -166,7 +166,7 @@ def mode(st, engine=None):
     from core import minihub, reducer
     engine = engine or home(st)
     if not any(s["state"] not in minihub.GONE and minihub.on(st, s) and reducer.engine_of(st, s) == engine
-               for s in st["sessions"].values()):
+               for _, s in sessionrows.listed(st)):
         return None
     return record(st, engine).get("mode") or "normal"
 

@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
-from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, snapcut, specmode, spoken, system, toolsuggest
+from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -561,8 +561,9 @@ class Reader:
         # everyone else's questions for each session: the snapshot is built on every event
         clock = time.time() if now is None else now
         asks = {x["name"]: owner.open_asks(x, clock) for x in st["sessions"].values()}
-        live_by = collections.Counter(s.get("raised_by") for s in st["sessions"].values()   # one pass: as in
-                                      if executors.takes_place(s))                                # executors.live_of
+        # one pass each: the live executors as in executors.live_of, the `hub run` commands by who reads their outcome
+        live_by = collections.Counter(s.get("raised_by") for _, s in sessionrows.listed(st) if executors.takes_place(s))
+        commands = hubrun.by_reader(st)
         shown, taken = {}, minihub.busy_if_needed(st)   # who has work — one pass, if someone waits for a transition
         waits = minihub.waits(st)   # mini-hubs waiting for executors — also one pass
         specs = specmode.open_by_session(st)   # executors' open specs (core/specmode.py) — one pass
@@ -570,7 +571,7 @@ class Reader:
             for a in mine:
                 if a.get("shown") and a["shown"] != name:
                     shown.setdefault(a["shown"], []).append({**a, "session": name})
-        for s in st["sessions"].values():
+        for _, s in sessionrows.listed(st):
             if s["state"] == "removed":
                 continue  # deleted — not in the list or the timelines (like a closed tab)
             sessions.append({**{k: s.get(k) for k in ("name", "state", "since", "cwd", "mode", "session_id",
@@ -663,7 +664,7 @@ class Reader:
                              "background": (list((s.get("background") or {}).values())
                                             if s["state"] not in (*SLEEP, "closed", "failed") else [])
                              # its `hub run` commands, outside the process: shown parked too (core/hubrun.py)
-                             + hubrun.rows(st, s["name"]),
+                             + commands.get(s["name"], []),
                              # state, label; parked — idle without a process; retired — handed in and sleeping: messages do not wake it
                              # (owner decision 2026-10-04)
                              **_shown(s),
@@ -776,7 +777,7 @@ def browsers_view(st):
     """Browsers per the supervisor's facts: whether it answers, which one, who uses it (who has the tool browser:<name>)."""
     out = []
     for name, b in sorted(st.get("browsers", {}).items()):
-        users = [s["name"] for s in st["sessions"].values()
+        users = [s["name"] for _, s in sessionrows.listed(st)
                  if s["state"] != "removed" and f"browser:{name}" in (s.get("tools") or [])]
         out.append({"name": name, "tool": f"browser:{name}", "users": users,
                     **{k: b.get(k) for k in ("kind", "url", "up", "idle", "version", "problem", "risk", "since")}})

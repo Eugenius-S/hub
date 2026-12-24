@@ -17,8 +17,24 @@ attaches to each session's next message only what it has not seen yet; the page 
   you there and shows the button. What a session has written is never taken for a request. For an answer the part of the
   feed or of the screen you ask about now goes to OpenAI too, with keys masked, never the screen of the secrets. Needs
   `hub restart web` and a reload of the page
+- A hub that has had thousands of sessions works faster. The core went over every session there ever was on each event
+  and three times a second; now it skips the removed ones. On a hub with 8,000 of them, 324 still in the list, the
+  core's regular pass takes about a fifth of the time, an event in the journal is taken in four times faster, the page's
+  data is put together twice as fast, and commands such as `hub status` and `hub send` spend half the time. The schedule
+  starts seconds after a restart, not minutes. Needs `hub restart`; no setting is needed
+- The page opens in seconds after a restart that brings new code: the list of sessions and their feeds are there at once,
+  as they were a few minutes ago plus everything since, and the hub reads the day's journal anew in the background.
+  Before, the page stayed empty all that time, up to 44 seconds on a busy machine. Works from the second restart on: the
+  first one still has nothing to start from
+- Test browsers left behind by a killed test run or a demo recording are found and stopped, also when the run had a
+  temporary folder of its own
 - Voice control: "Send again" on dictated words that were not delivered answers no card that has opened since, like the
   first send. Needs `hub restart web` and a reload of the page
+- A scheduled job whose prompt has no words (a dash, for a job that only its check wakes) is titled by its id on the
+  Schedule page. It read "—", so several such jobs could not be told apart. A line of signs only is also skipped when the
+  title is taken from a longer prompt. Two such jobs of one session are two rows now: they were joined into one, which
+  showed only the first job's check. Takes effect after `hub restart`; reload the page — thanks:
+  @visualpharm (PR #250)
 
 ## 2026-12-23
 - Voice control of the page. Turn it on in the ☰ menu, "Voice control": a small plate appears over the page, moving nothing

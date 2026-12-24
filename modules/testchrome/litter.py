@@ -9,12 +9,15 @@ empty BlobRegistryFiles* into the system temp folder, bypassing TMPDIR, and does
                  empty network request directories (url_fetcher), the request finished long ago; empty BlobRegistryFiles*,
                  except those created in the first START_GAP seconds of a still-live Chrome's life (its directory, Chrome creates it at
                  start): do not touch a live Chrome of your own (yours, an agent's)
-  sweep_runs(base)  test run directories (tests/__init__.py) older than an hour with no live process
+  sweep_runs(base)  test run directories (tests/__init__.py) and hub-proof-* profiles older than an hour with no live process
   stop_run_chromes(base)  kill the main Chrome whose profile is in a test run with no live process (or already
                  removed): a run killed by a timeout left it living for days (09.10); likewise the stub
                  tests/fakes/fake_chrome.py (it runs under python, lived outside sweep for 4 days, 23.10)
   stop_proof_chromes(base)  the same for the Chrome of `hub shot`, `hub video` and scripts on modules/proof/cdp.Page (profile
                  hub-proof-*, with the owner's pid in it): a script that crashed or was killed before close() left it living (12.10)
+  profile()      such a profile for a tool that starts a Chrome of its own (the demo recorders): 198 processes of theirs
+                 lived for six days, 18 GB, in profiles nothing here knew
+A run in another temporary folder than base (its process had a TMPDIR of its own) is over only when a day old (_left)
 Only what is surely ours: a directory of this account, not a link, with the exact mkdtemp name; a process of this account
 whose command has not changed by the time of the signal (03.11: the test cleaners hit someone else's live Chrome and folder).
 """
@@ -25,9 +28,11 @@ import shutil
 import socket
 import stat
 import subprocess
+import tempfile
 import time
 
 AGE = 3600
+DAY = 86400
 START_GAP = 120
 CHROME = {"Google Chrome", "Google Chrome for Testing", "Google Chrome Beta", "Google Chrome Dev", "Google Chrome Canary",
           "Chromium", "chrome", "chromium", "chrome-headless-shell",
@@ -186,7 +191,7 @@ def _term(pid):
 
 # the exact mkdtemp name (tests/__init__.py, modules/proof/cdp.py): prefix and 8 characters of tempfile's alphabet
 MKDTEMP = r"[a-z0-9_]{8}"
-RUN_NAME = re.compile(r"hub-core-tests-run-" + MKDTEMP + r"\Z")
+RUN_NAME = re.compile(r"(?:hub-core-tests-run|hub-proof)-" + MKDTEMP + r"\Z")
 RUN_PROFILE = re.compile(r"--user-data-dir=(\S*[/\\]hub-core-tests-run-" + MKDTEMP + r")(?=[/\\\s]|\Z)")
 PROOF_PROFILE = re.compile(r"--user-data-dir=(\S*[/\\]hub-proof-" + MKDTEMP + r")(?=[/\\\s]|\Z)")
 
@@ -208,6 +213,34 @@ def _run_over(run, now):
         return now - os.path.getmtime(run) >= AGE
     except OSError:
         return True
+
+
+def _left(run, now):
+    """A run in another temporary folder is over: its directory is there, its mark is a day old (the mark, not the
+    directory: a live Chrome writes into its profile) and names a dead process. Less is not proof here: a sandbox has a
+    /tmp of its own (its live run is no directory to us) and pids of its own."""
+    try:
+        return now - os.path.getmtime(os.path.join(run, "pid")) >= DAY and _run_over(run, now)
+    except OSError:
+        return False
+
+
+def profile():
+    """A new Chrome profile with this process's mark, where the sweep looks (the temporary folder itself, not a tool's
+    work folder in it): when the process is gone without closing its Chrome, the next hub shot or tool stops it
+    (stop_proof_chromes). Those left before are stopped now. Whoever took it removes it after the Chrome (drop)."""
+    base = tempfile.gettempdir()
+    stop_proof_chromes(base)
+    made = tempfile.mkdtemp(prefix="hub-proof-", dir=base)
+    with open(os.path.join(made, "pid"), "w") as f:
+        f.write(str(os.getpid()))
+    return made
+
+
+def drop(made):
+    """The Chrome of this profile is stopped: the profile and its com.google.Chrome.* directory go."""
+    own(made)
+    shutil.rmtree(made, ignore_errors=True)
 
 
 def stop_run_chromes(base, now=None, ps=_ps_pids, kill=_term):
@@ -239,7 +272,7 @@ def _stop_chromes(base, profile, now, ps, kill):
         if not m or "--type=" in cmd or not (os.path.basename(exe) in CHROME or _is_fake(exe)):
             continue
         run = m[1]
-        if os.path.realpath(os.path.dirname(run)) != home or not _run_over(run, now):
+        if not (_run_over if os.path.realpath(os.path.dirname(run)) == home else _left)(run, now):
             continue
         # the list is all accounts' and the checks above took several ps calls: the same process of this account still
         if _ps_one(pid) != (me, cmd.strip()):
@@ -250,10 +283,24 @@ def _stop_chromes(base, profile, now, ps, kill):
             continue
 
 
+def _left_profiles(base, now):
+    """The hub-proof-* folders no live Chrome runs on, for sweep_runs. One left by a dead owner is stopped first: its
+    folder gone from under it, nothing would know it for ours."""
+    found = glob.glob(os.path.join(base, "hub-proof-*"))
+    if not found:
+        return []
+    stop_proof_chromes(base, now)
+    try:
+        live = _ps_pids()
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [d for d in found if os.path.basename(d) not in live]   # one still on its way out: the next sweep
+
+
 def sweep_runs(base, now=None):
     import platforms
     now = time.time() if now is None else now
-    for d in glob.glob(os.path.join(base, "hub-core-tests-run-*")):
+    for d in glob.glob(os.path.join(base, "hub-core-tests-run-*")) + _left_profiles(base, now):
         try:
             if not RUN_NAME.match(os.path.basename(d)) or not _ours(d) or now - os.path.getmtime(d) < AGE:
                 continue

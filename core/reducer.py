@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, specmode, spoken, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
@@ -178,9 +178,9 @@ def reduce(state, event, known=None):
         state["seq"] = event.get("seq", state["seq"])
         return state, [], T("core.reducer.rejected_in_journal", "rejected in the journal")
     new = state if known == "accepted" else copy_state(state)
-    new["seq"] = event.get("seq", new["seq"])
-    actions = []
+    new["seq"], actions = event.get("seq", new["seq"]), []
     try:
+        sessionrows.follow(new, event)
         modstate.dedup_check(new, event)   # a repeat module fact with the same dedup_key is refused, citing the accepted one
         f = event.get("fold")   # a module's core.write decision on the same line (core/corewrite.py)
         if f is not None and f.get("mode") == "reject":
@@ -200,7 +200,7 @@ def reduce(state, event, known=None):
         for fact in new.pop("_facts", []):   # a fact the daemon writes after this one (schedule._drop: a milestone the core removed)
             actions.append({"session": None, **fact})
         questions.settle(new, event)   # the cards that left their session: answered or closed (core/questions.py)
-        pumped = _pumped(new)   # one pass over the sessions on every event for both
+        pumped = sessionrows.pumped(new, PUMPED)   # one pass over the sessions on every event for both
         _closing_after_turn(new, event, actions, pumped)
         _pump(new, event, actions, pumped)
         _fyi_free(new, event, actions)   # hub.json fyi_when_free: a free session's "FYI" goes now (core/fyifree.py)
@@ -2647,7 +2647,7 @@ def _session_event(st, ev, data, actions):
     (_session_machine)."""
     name, kind, ts = ev.get("entity"), ev["type"], ev["ts"]
     sess = st["sessions"].get(name)
-    current = sess["state"] if sess else SESSION["initial"]
+    current = sessionrows.state_of(st, name, SESSION["initial"])
     if kind == "turn.started" and data.get("marker"):
         data = _with_riders(st, name, data)
     out = SESSION_COMMANDS.run(kind, st, ev, data, actions, name, kind, ts, sess, current)
@@ -4407,9 +4407,9 @@ def _closing(st, ev, data, actions, ctx):
 
 def _closing_after_turn(st, ev, actions, pumped=None):
     """A request to put to sleep made mid-turn: the turn ended and the session is free, so start the handover (or keep
-    waiting). pumped — _pumped(st), taken once per event for this and _pump: only a free session counts here, and no
+    waiting). pumped — sessionrows.pumped, taken once per event for this and _pump: only a free session counts here, and no
     session turns free in the loop."""
-    for _name, sess in _pumped(st) if pumped is None else pumped:
+    for _name, sess in sessionrows.pumped(st, PUMPED) if pumped is None else pumped:
         if sess.get("closing") == "ready" and sess["state"] == "idle":
             to, todo, _why = decide(CLOSING, "ready", "_turn_done", checker(st, {**sess, "_now": ev["ts"]}))
             if to is not None:
@@ -8783,17 +8783,8 @@ def _fyi_held(st, sess, ts):
         and (sess.get("limit_cut") or not restart.working(sess, ts) or _account_refuses(st, sess, ts))
 
 
-def _pumped(st):
-    """The sessions _pump (and _closing_after_turn) may act on, in the state's order: free or busy, or with an MCP grant
-    mark. The state keeps every session that ever was (12.26: 6,934, 98% removed): a full pass of each loop on every
-    event made hub show fold a day's journal for minutes. The list may be taken before those loops: no branch of theirs
-    turns another session free or busy or gives it the mark (a state moves by the session's own events; the mark — by
-    a grant, tools._grant), and each branch reads the state again."""
-    return [(n, s) for n, s in st["sessions"].items() if s["state"] in PUMPED or "mcp_live" in s]
-
-
 def _pump(st, ev, actions, pumped=None):
-    """For a free session with no message being typed, type the oldest from the queue. pumped — _pumped(st), when the
+    """For a free session with no message being typed, type the oldest from the queue. pumped — sessionrows.pumped, when the
     caller took it already."""
     ts = ev["ts"]
     active = {}  # queue and typing per session: one pass over messages per event, not per session (01.10)
@@ -8829,7 +8820,7 @@ def _pump(st, ev, actions, pumped=None):
                         if m["session"] in m.get("fyi_for", ()):
                             note = None   # a merged FYI already names every address (_merge_fyi)
                         m["routing_note"], m["session"] = _join_note(m.get("routing_note"), note), up
-    for name, sess in _pumped(st) if pumped is None else pumped:   # any other session takes no branch below
+    for name, sess in sessionrows.pumped(st, PUMPED) if pumped is None else pumped:   # any other session takes no branch below
         if sess.get("mcp_live") and sess["state"] == "idle" and any(m["state"] == "typing" for m in active.get(name, [])):
             pass   # granted while a line is typed (tools._grant): it joins the turn that line starts
         elif sess.pop("mcp_live", None) and sess["state"] in ("busy", "dialog") and _engine(st, sess) == "claude":

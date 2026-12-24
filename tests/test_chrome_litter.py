@@ -424,6 +424,48 @@ class RunChromes(unittest.TestCase):
             litter.stop_run_chromes(base, ps=lambda: out, kill=killed.append)
         self.assertEqual(killed, [])
 
+    def test_a_run_left_in_another_temporary_folder_is_stopped_after_a_day(self):
+        # 12-23: Chromes of runs that had a TMPDIR of their own lived for eight days: only our own folder was looked at.
+        # A fresh one, a live one, one whose directory is not here (a sandbox's own /tmp) and an unmarked one are left
+        base, other = tempfile.mkdtemp(), tempfile.mkdtemp()
+        self.addCleanup(platforms.current.rmtree, base)
+        self.addCleanup(platforms.current.rmtree, other)
+        dead = self.run_dir(other, "dead1234", DEAD_PID)
+        age(os.path.join(dead, "pid"), 30 * HOUR)   # its live Chrome wrote into the directory a moment ago
+        fresh = self.run_dir(other, "fresh123", DEAD_PID, older=2 * HOUR)
+        live = self.run_dir(other, "live1234", os.getpid())
+        age(os.path.join(live, "pid"), 30 * HOUR)
+        exe = "/usr/bin/google-chrome"
+        out = "".join(f"{pid} {exe} --headless=new --user-data-dir={run}/p\n" for pid, run in
+                      ((401, dead), (402, fresh), (403, live), (404, f"{other}/hub-core-tests-run-gone1234")))
+        killed = []
+        with self.again(out):
+            litter.stop_run_chromes(base, ps=lambda: out, kill=killed.append)
+        self.assertEqual(killed, [401])
+
+    def test_a_tool_s_own_profile_is_known_to_the_sweep(self):
+        # 12-23: 198 processes of the demo recorders lived for six days, 18 GB: their profiles had no mark
+        with mock.patch.object(litter, "stop_proof_chromes") as before:
+            made = litter.profile()
+        before.assert_called_once_with(tempfile.gettempdir())
+        out = f"501 /usr/bin/google-chrome --headless=new --user-data-dir={made} --window-size=1280,800\n"
+        for pid, stopped in ((os.getpid(), []), (DEAD_PID, [501])):   # ours is alive; then as if we were killed
+            with open(os.path.join(made, "pid"), "w") as f:
+                f.write(str(pid))
+            killed = []
+            with self.again(out):
+                litter.stop_proof_chromes(tempfile.gettempdir(), ps=lambda: out, kill=killed.append)
+            self.assertEqual(killed, stopped)
+        with mock.patch.object(litter, "AGE", -1), mock.patch.object(litter, "stop_proof_chromes") as stop:
+            with mock.patch.object(litter, "_ps_pids", return_value=out):   # not from under a Chrome that still runs
+                litter.sweep_runs(tempfile.gettempdir())
+            self.assertTrue(os.path.exists(made))
+            stop.assert_called_once()   # which is stopped first
+            with mock.patch.object(litter, "_ps_pids", return_value=""):   # a dead one's folder goes with the test runs'
+                litter.sweep_runs(tempfile.gettempdir())
+        self.assertFalse(os.path.exists(made))
+        litter.drop(made)   # gone already: nothing to say
+
     @unittest.skipUnless(hasattr(os, "getuid") and shutil.which("ps"), "ps -o uid= is macOS and Linux (not the ps from Git on Windows)")
     def test_the_second_look_reads_the_same_line_as_the_list(self):
         p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "--user-data-dir=/x/p"],

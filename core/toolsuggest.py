@@ -29,7 +29,7 @@ import json
 import os
 import re
 
-from core import langdata
+from core import langdata, sessionrows
 from core.coretext import T
 
 SKILLS_MAX = 200
@@ -100,7 +100,7 @@ def info_of(st, tool):
 
 def holder(st, tool):
     """Who holds a one-for-all tool now (a session that is not gone), or None."""
-    for other in st["sessions"].values():
+    for _, other in sessionrows.listed(st):
         if tool in (other.get("tools") or []) and other["state"] not in GONE_STATES:
             return other["name"]
     return None
