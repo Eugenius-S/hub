@@ -69,12 +69,12 @@ test("reduce transparency: the fills go solid and the blur goes off", () => {
 });
 
 test("the chat head: floats over the feed, the feed leaves room, the band never takes a tap, only a chat's head (the one with the name box) is changed", () => {
-  const head = rules.find(([s]) => /^html\.th-clean\.in-app main > \.head:has\(> \.head-name\)$/.test(s));
+  const head = rules.find(([s]) => /^html\.th-clean\.in-app main > \.head\.two-rows$/.test(s));
   assert.ok(head, "the head rule");
   assert.match(head[1], /position: absolute/);
   assert.match(head[1], /pointer-events: none/);
   assert.ok(rules.some(([s, b]) => /main > \.head > \*$/.test(s) && /pointer-events: auto/.test(b)), "the capsules take taps");
-  const fade = rules.find(([s]) => /\.head:has\(> \.head-name\)::before$/.test(s));
+  const fade = rules.find(([s]) => /\.head\.two-rows::before$/.test(s));
   assert.ok(fade && /height: max\(84px,/.test(fade[1]) && /85%/.test(fade[1]) && /55%/.test(fade[1]), "the 84 px fade (more under a taller head): 100% → 85% at .55 → 0");
   const feed = rules.find(([s]) => /~ \.feed$/.test(s));
   assert.ok(feed && /padding-top: calc\(var\(--lg-head, 64px\) \+ 4px\)/.test(feed[1]), "the room at the top is the head's measured height");

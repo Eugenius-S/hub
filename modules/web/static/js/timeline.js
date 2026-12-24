@@ -2,7 +2,7 @@
 // it the feeds of all sessions). The snapshot carries only each session's feed revision (timeline_rev) and the reader
 // (epoch); the page asks /api/timeline for the rows changed after its own revision and merges them by key k: a tool step
 // row changes in place ("running" -> "done"). A different reader (page server restart, new journal) — the whole feed.
-import { S, renderLive, keepMsgs, msgOf } from "./state.js";
+import { S, renderLive, renderSoon, keepMsgs, msgOf } from "./state.js";
 import { failedOnce } from "./backoff.js";
 import { feedSkeletonDone } from "./skeleton.js";
 
@@ -232,5 +232,5 @@ export async function sync(name) {
       }
     }
   }
-  if (valid()) renderLive();
+  if (valid()) renderSoon();
 }

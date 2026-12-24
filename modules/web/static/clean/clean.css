@@ -225,11 +225,11 @@ html.th-clean .nav-pop .srow.nav .nm { font: 400 var(--c-fs)/var(--c-lh) var(--f
 /* the dot is 6 from the end of the item: yellow "something to know", red "no connection"; the text does not run under it */
 html.th-clean #conn .glyph .dot[data-s="warn"] { background: var(--warning); }
 html.th-clean #conn .glyph .dot[data-s="off"] { background: var(--c-alert); }
-html.th-clean #conn:has(.dot[data-s="warn"], .dot[data-s="off"]) .txt { padding-inline-end: 14px; }
+html.th-clean #conn.nav:is([data-net="warn"], [data-net="off"]) .txt { padding-inline-end: 14px; }
 /* no connection: what is going on, right in the item — "Settings · no connection" (the core's second line, hidden in the other states) */
 html.th-clean .nav-pop #conn .txt { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html.th-clean .nav-pop #conn:has(.dot[data-s="off"]) .lb { display: inline; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
-html.th-clean .nav-pop #conn:has(.dot[data-s="off"]) .lb::before { content: ", "; }
+html.th-clean .nav-pop #conn.nav[data-net="off"] .lb { display: inline; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
+html.th-clean .nav-pop #conn.nav[data-net="off"] .lb::before { content: ", "; }
 /* "Schedule" with a paused or an expired job: the tag is a quiet 16 r4 badge, 12/16 gray words; paused on a soft yellow
    backing, expired on gray (the core's tag has no class for its state: clean.js navTags tells them apart by the words) */
 html.th-clean .nav-pop .srow.nav > .tag:not(.soft) { order: 0; height: calc(16px * var(--c-rel)); min-width: 0; margin: 0; padding: 0 var(--space-150); border-radius: 4px;
@@ -421,7 +421,7 @@ html.th-clean .srow .txt { display: block; }
 html.th-clean .srow .nm { font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
 /* the .txt above is block, so a bare .nm would stay inline and ignore overflow: the long name ran under the badge */
 html.th-clean .srow .nm { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html.th-clean :is(.srow:has(> .tag:not(.soft)), .srow:has(> .dot), .srow:has(> .glyph:is([data-s="busy"], [data-s="starting"], [data-s="failed"], [data-s="held"])),
+html.th-clean :is(.srow:is([data-mark="tag"], [data-mark="dot"]), .srow[data-look]:is([data-look="busy"], [data-look="starting"], [data-look="failed"], [data-look="held"]),
   li.has-forks > .srow) .nm { font-weight: 500; }
 html.th-clean .srow .lb { display: none; }   /* the subtitle is in the row tooltip */
 @media (hover: hover) and (pointer: fine) {
@@ -441,7 +441,7 @@ html.th-clean .list .sgroup.bare .srow .nm { display: flex; align-items: center;
 html.th-clean:not(.th-clean-av) .list .sgroup.bare .srow .nm > .avatar { display: block; flex: none; width: 24px; height: 24px; border-radius: 6px;
   background: url("/static/clean/a/hub.png") center / cover; font-size: 0; color: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent); }   /* the hub's icon, with the 1px inner outline of every avatar */
 /* sleeping — gray */
-html.th-clean .srow:has(> .glyph:is([data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"])) .nm { color: var(--c-t2); }
+html.th-clean .srow[data-look]:is([data-look="asleep"], [data-look="closed"], [data-look="absent"], [data-look="queued"]) .nm { color: var(--c-t2); }
 /* status — a 16 box last in the row, one sign: ✕ — crashed; three dots — working (itself or its executors); a 3 dot —
    something new you have not opened yet; zzz — sleeping; ⌨ — manual mode. Free and all read — empty. "Waiting for you" is a red badge */
 html.th-clean .srow > .tag:not(.soft) { order: 7; }
@@ -458,8 +458,8 @@ html.th-clean .srow > .glyph[data-s="held"]::before { content: ""; width: 16px; 
   -webkit-mask: url("keyboard.svg") center / 16px no-repeat; mask: url("keyboard.svg") center / 16px no-repeat; }
 html.th-clean .srow > .dot { width: 16px; height: 16px; display: grid; place-items: center; margin: 0; align-self: center; background: none; border-radius: 0; }
 html.th-clean .srow > .dot::before { content: ""; width: 3px; height: 3px; border-radius: 9999px; background: var(--foreground); }
-html.th-clean .srow:has(> .glyph:is([data-s="busy"], [data-s="starting"], [data-s="failed"])) > .dot { display: none; }
-html.th-clean .srow:has(> .dot) > .glyph:is([data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"], [data-s="held"]) { display: none; }
+html.th-clean .srow[data-look]:is([data-look="busy"], [data-look="starting"], [data-look="failed"]) > .dot { display: none; }
+html.th-clean .srow[data-mark="dot"] > .glyph:is([data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"], [data-s="held"]) { display: none; }
 /* "working" — three 3 dots in a 16 box (+1, +7, +13), gray 25%, with a "typing…" wave (no movement): a dot brightens 25 → 70 → 90 → 70 → 25%,
    each 0.15 s after the one before it. The wave is a sprite: ::before is a strip of its six frames (15 wide each, painted once) that the
    element's 15-wide window shows one at a time by a stepped translate. A transform step runs on the compositor and is drawn only when the
@@ -520,18 +520,18 @@ html.th-clean li.has-forks > .fork-toggle { top: calc(var(--clean-row-h) / 2); }
 html.th-clean .fork-toggle { inset-inline-end: 8px; height: calc(16px * var(--c-rel)); min-height: 0; padding: 0 var(--space-050) 0 4px; gap: 0; border: 0; border-radius: 4px;
   box-shadow: none; background: var(--c-fill); font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--muted-foreground); }
 html.th-clean .fork-toggle::after { content: ""; position: absolute; inset: -4px; }
-html.th-clean li.has-forks:has(> .srow > :is(.dot, .glyph:is([data-s="busy"], [data-s="starting"], [data-s="failed"], [data-s="held"], [data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"]))) > .fork-toggle { inset-inline-end: 36px; }
+html.th-clean li.has-forks > .srow[data-look]:is([data-mark="dot"], [data-look="busy"], [data-look="starting"], [data-look="failed"], [data-look="held"], [data-look="asleep"], [data-look="closed"], [data-look="absent"], [data-look="queued"]) ~ .fork-toggle { inset-inline-end: 36px; }
 html.th-clean .fork-toggle:is(:focus-visible, [aria-expanded="true"]),
-html.th-clean .fork-toggle:has(.fdot.wants) { border: 0; background: var(--c-badge); color: var(--c-t1); }
+html.th-clean .fork-toggle.wants[aria-expanded] { border: 0; background: var(--c-badge); color: var(--c-t1); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .fork-toggle:is(:hover) { border: 0; background: var(--c-badge); color: var(--c-t1); }
 }
 /* waiting for you — a soft red plate and a red chevron; something new — the badge at full strength, a dark chevron */
 html.th-clean .fork-toggle .fdot { display: none; }
-html.th-clean .fork-toggle:is(.wants, :has(.fdot.wants)) { background: var(--c-alert-soft); color: var(--destructive); }
-html.th-clean .fork-toggle:has(.fdot:not(.wants)) { background: var(--c-badge); color: var(--c-t1); }
+html.th-clean .fork-toggle.wants[aria-expanded] { background: var(--c-alert-soft); color: var(--destructive); }
+html.th-clean .fork-toggle.fresh[aria-expanded] { background: var(--c-badge); color: var(--c-t1); }
 @media (hover: hover) and (pointer: fine) {
-  html.th-clean .fork-toggle:is(.wants, :has(.fdot.wants)):hover { background: var(--c-alert-soft-hover); }
+  html.th-clean .fork-toggle.wants[aria-expanded]:hover { background: var(--c-alert-soft-hover); }
 }
 /* badge chevron — 8 in a 10 box: at 12 it was bigger than the digit beside it */
 html.th-clean .fork-toggle .chev { width: 10px; height: 10px; -webkit-mask-size: 8px; mask-size: 8px; }
@@ -564,11 +564,11 @@ html.th-clean.th-clean-detail #list .srow[data-clean-d] { position: relative; mi
 html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two] { min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
 /* room for the time — as a margin outside the name: with padding the ellipsis is not drawn, the text would go under the digits */
 html.th-clean.th-clean-detail #list .srow[data-clean-d] .nm { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-inline-end: var(--clean-ago-w, 0px); }
-html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]:has(> :is(.dot, .tag, .glyph:not([data-s="idle"], [data-s="dialog"]))) .nm { margin-inline-end: max(0px, calc(var(--clean-ago-w, 0px) - 28px)); }
+html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two][data-look]:is([data-mark], :not([data-look="idle"], [data-look="dialog"])) .nm { margin-inline-end: max(0px, calc(var(--clean-ago-w, 0px) - 28px)); }
 /* the watchdog's soft "reply?" tag stands on the bottom line like any status, so it never covers the time; it is wider than
    the time above it, so the name needs no room of its own for the time */
-html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]:has(> .tag.soft) .nm { margin-inline-end: 0; }
-html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two]):has(> .tag.soft)::before { content: none; }   /* one line: no room for both; a "reply?" always comes with a fresh result */
+html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two][data-look][data-mark="soft"] .nm { margin-inline-end: 0; }
+html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two])[data-look][data-mark="soft"]::before { content: none; }   /* one line: no room for both; a "reply?" always comes with a fresh result */
 html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d] .nm > .avatar { float: inline-start; margin: -2px 8px 0 0; }   /* a 24 image left of the name (shown only in the "Hub" group); flex gives the name no ellipsis */
 html.th-clean.th-clean-detail #list .srow[data-clean-d]::before { content: attr(data-clean-ago); position: absolute; top: 12px; inset-inline-end: 8px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); white-space: nowrap; }
 html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]::before { top: 10px; }
@@ -578,8 +578,8 @@ html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]::before 
 html.th-clean.th-clean-detail.hub-roles #list .srow[data-clean-d]::before { top: calc(50% - 7px); }
 html.th-clean.th-clean-detail.hub-roles #list .srow[data-clean-d][data-clean-two]::before { top: 11px; }
 /* single line (no project): the status next to the name, centered, the time to its left, not on top of it */
-html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two]):has(> :is(.dot, .tag, .glyph:not([data-s="idle"], [data-s="dialog"])))::before { inset-inline-end: 36px; }
-html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d][data-clean-two]:has(.nm > .avatar)::before { top: 12px; }   /* the first line with a 24 image is 4 higher */
+html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two])[data-look]:is([data-mark], :not([data-look="idle"], [data-look="dialog"]))::before { inset-inline-end: 36px; }
+html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d][data-clean-two][data-look][data-av]::before { top: 12px; }   /* the first line with a 24 image is 4 higher */
 /* the name stays on the first line with or without a preview, on the time's line: the row's grid track fills the row (by default it is
    centered, and a lone name floated to the middle, below the time), the text box fills the track (the avatar is centered on it) */
 html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two] { align-content: stretch; }
@@ -589,7 +589,7 @@ html.th-clean.th-clean-detail.th-clean-av #list .srow[data-clean-k="hub"] .nm { 
 /* second line — the start of the last message: regular font (it is text, not a path), quieter than the title, one line with an ellipsis */
 html.th-clean.th-clean-detail #list .srow[data-clean-d] > .txt[data-clean-prev]::after { content: attr(data-clean-prev); display: block; margin-top: 4px; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; color: var(--c-preview); }
-html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d]:has(.nm > .avatar) > .txt[data-clean-prev]::after { padding-inline-start: 32px; }   /* under the name, not under the 24 image + 8; for the others the .avatar node is hidden (display: none) — no indent */
+html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d][data-look][data-av] > .txt[data-clean-prev]::after { padding-inline-start: 32px; }   /* under the name, not under the 24 image + 8; for the others the .avatar node is hidden (display: none) — no indent */
 html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two] > :is(.glyph, .dot, .tag) { align-self: end; }
 html.th-clean.th-clean-detail #list li.has-forks > .srow[data-clean-d][data-clean-two] ~ .fork-toggle { top: auto; bottom: 8px; transform: none; }
 /* the open row of the "Detailed" list: a white plate with the rounding of the hover plate (8, as every row) */
@@ -869,7 +869,7 @@ html.th-clean .feed-inner { gap: 24px; font: 400 var(--c-fs)/var(--c-lh) var(--f
 html.th-clean .row { grid-template-columns: 32px minmax(0, 1fr); column-gap: 12px; position: relative; }
 html.th-clean .row.mine, html.th-clean .row.from, html.th-clean .chat-group { grid-template-columns: minmax(0, 1fr); }
 html.th-clean .row.out > .b { padding-inline-end: 48px; }
-html.th-clean .row.out > .b:has(> .byline) { row-gap: var(--space-050); }
+html.th-clean .row.out > .b.has-byline { row-gap: var(--space-050); }
 /* text: paragraphs and lists 12 apart, bold — Medium, the "-" marker gray 28% and 12 from the text, items 4 apart */
 html.th-clean .md p { margin-block: 0 12px; }
 html.th-clean .md > :last-child { margin-bottom: 0; }
@@ -992,7 +992,7 @@ html.th-clean :is(.byline .av, .row > .g > .clean-av)[data-clean-dir]::before { 
   -webkit-mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; }   /* --clean-ic: the icon of the direction's emoji (clean.js putTile) */
 html.th-clean .byline:is([data-clean="core"], [data-clean-owner]) > b::first-letter { text-transform: uppercase; }   /* "Core" and "Owner", like "Hub" and "Schedule" */
 html.th-clean .row .meta { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; color: var(--c-meta); }
-html.th-clean .row.out > .b:has(> .byline) > .meta { align-self: center; }
+html.th-clean .row.out > .b.has-byline > .meta { align-self: center; }
 /* "Reply" — one place and one look for all messages: a quiet 24 button with a 16 icon on the right of the name line, on hover
    over the message and from the keyboard; no backing or shadow, a backing only under the cursor (like the buttons above a message in Slack).
    The button words stay for screen readers and in the tooltip (clean.js); the " · " before it in "replied to your message" the theme
@@ -1018,13 +1018,13 @@ html.th-clean .reply-box > .meta > .clean-dot { display: none; }
    whole row's, as wide as the feed). "Reaction" under a session's reply: the core writes it as a word in the name row; here it
    is the same quiet 24 button with a 16 icon (Forma Regular "happy"), 4 left of "Reply", seen when "Reply" is; the word is in
    the tooltip (clean.js) and for screen readers. While the reaction picker is open it stays */
-html.th-clean .row > .b:has(> .reply-btn) { position: relative; }
-html.th-clean .row > .b:has(> .reply-btn) > .byline .av { inset-inline-start: calc(-32px - 12px); }   /* the avatar keeps its place in the row's 32 column, 12 before the message */
+html.th-clean .row > .b.has-reply { position: relative; }
+html.th-clean .row > .b.has-reply > .byline .av { inset-inline-start: calc(-32px - 12px); }   /* the avatar keeps its place in the row's 32 column, 12 before the message */
 /* a long name line wraps before the corner buttons, not under them: the name row keeps their room as an empty last column
    (with the 8 column gap: 28 for "Reply", 56 with "Reaction"), so the time still stands right after the name */
-html.th-clean .row.out > .b:has(> .byline):has(> .reply-btn) { grid-template-columns: minmax(0, auto) minmax(auto, 1fr) 20px; }
-html.th-clean .row.out > .b:has(> .byline):has(> .reply-btn ~ .react-add) { grid-template-columns: minmax(0, auto) minmax(auto, 1fr) 20px 20px; }
-html.th-clean .row > .b > .reply-box > .meta:has(> .reply-btn) { position: relative; max-width: calc(var(--measure) * 14 / 12); padding-inline-end: 28px; box-sizing: border-box; }   /* a reply to you: the box is as wide as the feed, its name line as wide as the text (68 characters of 14) */
+html.th-clean .row.out > .b.has-byline.has-reply { grid-template-columns: minmax(0, auto) minmax(auto, 1fr) 20px; }
+html.th-clean .row.out > .b.has-byline.has-reply.has-react { grid-template-columns: minmax(0, auto) minmax(auto, 1fr) 20px 20px; }
+html.th-clean .row > .b > .reply-box > .meta.has-reply { position: relative; max-width: calc(var(--measure) * 14 / 12); padding-inline-end: 28px; box-sizing: border-box; }   /* a reply to you: the box is as wide as the feed, its name line as wide as the text (68 characters of 14) */
 html.th-clean .row > .b > .reply-btn ~ .react-add { position: absolute; z-index: 2; top: -2px; inset-inline-end: 28px; width: 24px; height: 24px; margin: 0; padding: 0;
   display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 0; border-radius: 8px; font-size: 0; color: var(--c-t2);
   background: none; box-shadow: none; opacity: 0; transition: opacity 120ms ease; }
@@ -1059,22 +1059,22 @@ html.th-clean .row.mine > .b > .copy-btn { top: 0; inset-inline-end: calc(100% +
 html.th-clean .row.mine > .b > :is(.copy-btn, .reply-btn) { display: flex; float: none; }
 /* with "Reaction" (the reactions module), an icon 4 before "Reply" in this theme, "Copy" takes the next place out; the text keeps
    the buttons' room: the end padding and, on the name line, an empty 20 column per button (with the 8 column gap) */
-html.th-clean .row > .b:has(> .react-add) > .copy-btn { inset-inline-end: 56px; }
-html.th-clean .row.out > .b:has(> .copy-btn) { padding-inline-end: 56px; }
-html.th-clean .row.out > .b:has(> .copy-btn):has(> .react-add) { padding-inline-end: 84px; }
-html.th-clean .row.out > .b:has(> .byline):has(> .copy-btn) { grid-template-columns: minmax(0, auto) minmax(auto, 1fr) 20px 20px; }
-html.th-clean .row.out > .b:has(> .byline):has(> .copy-btn):has(> .react-add) { grid-template-columns: minmax(0, auto) minmax(auto, 1fr) 20px 20px 20px; }
+html.th-clean .row > .b.has-react > .copy-btn { inset-inline-end: 56px; }
+html.th-clean .row.out > .b.has-copy { padding-inline-end: 56px; }
+html.th-clean .row.out > .b.has-copy.has-react { padding-inline-end: 84px; }
+html.th-clean .row.out > .b.has-byline.has-copy { grid-template-columns: minmax(0, auto) minmax(auto, 1fr) 20px 20px; }
+html.th-clean .row.out > .b.has-byline.has-copy.has-react { grid-template-columns: minmax(0, auto) minmax(auto, 1fr) 20px 20px 20px; }
 /* a reply to you has them on the line of its name (in the box's head): the text of that line stops short of both too */
-html.th-clean .row > .b > .reply-box > .meta:has(> .copy-btn) { box-sizing: border-box; padding-inline-end: 56px; }
+html.th-clean .row > .b > .reply-box > .meta.has-copy { box-sizing: border-box; padding-inline-end: 56px; }
 @media (max-width: 760px) {
-  html.th-clean .row.out > .b:has(> .copy-btn), html.th-clean .row.out > .b:has(> .copy-btn):has(> .react-add) { padding-inline-end: 0; }
+  html.th-clean .row.out > .b.has-copy, html.th-clean .row.out > .b.has-copy.has-react { padding-inline-end: 0; }
   /* a reply without the name line (the second in a row) has no room at the end of its first line here: the buttons sit in its
      time line under the text, above the reactions row (the open picker 18 + 6, a set reaction's badge 28 + 6) */
-  html.th-clean .row.out > .b:not(:has(> .byline)) > :is(.copy-btn, .reply-btn, .react-add) { top: auto; bottom: -4px; }
-  html.th-clean .row.out > .b:not(:has(> .byline)):has(> .reactions) > :is(.copy-btn, .reply-btn, .react-add) { bottom: 20px; }
-  html.th-clean .row.out > .b:not(:has(> .byline)):has(> .reactions > .react-chip) > :is(.copy-btn, .reply-btn, .react-add) { bottom: 30px; }
+  html.th-clean .row.out > .b:not(.has-byline) > :is(.copy-btn, .reply-btn, .react-add) { top: auto; bottom: -4px; }
+  html.th-clean .row.out > .b:not(.has-byline):has(> .reactions) > :is(.copy-btn, .reply-btn, .react-add) { bottom: 20px; }
+  html.th-clean .row.out > .b:not(.has-byline):has(> .reactions > .react-chip) > :is(.copy-btn, .reply-btn, .react-add) { bottom: 30px; }
   /* the 24 buttons stand 4 above and below the 16 time line: 4 more between the text and that line keep them off the text */
-  html.th-clean .row.out:not(.sent-file) > .b:not(:has(> .byline)):has(> .copy-btn) > .meta { margin-top: 4px; }
+  html.th-clean .row.out:not(.sent-file) > .b:not(.has-byline).has-copy > .meta { margin-top: 4px; }
   /* your own bubble is nearly as wide as the screen: "Copy" goes under "Reply", in the same narrow margin beside it */
   html.th-clean .row.mine > .b > .copy-btn { top: 28px; inset-inline-end: calc(100% + 4px); }
 }
@@ -1092,10 +1092,10 @@ html.th-clean .reply-btn-bottom { position: relative; display: block; width: 24p
   opacity: 0; transition: opacity 120ms ease; }   /* the words are pushed out of the 24 box: the font size stays the theme's, the measure below is in its characters */
 html.th-clean .row.out > .b > .reply-btn-bottom { margin-inline-end: -48px; }
 /* "Copy" widens the room the row keeps at its end (56, with "Reaction" 84): the second "Reply" goes out by the same, to the end of the first */
-html.th-clean .row.out > .b:has(> .copy-btn) > .reply-btn-bottom { margin-inline-end: -56px; }
-html.th-clean .row.out > .b:has(> .copy-btn):has(> .react-add) > .reply-btn-bottom { margin-inline-end: -84px; }
+html.th-clean .row.out > .b.has-copy > .reply-btn-bottom { margin-inline-end: -56px; }
+html.th-clean .row.out > .b.has-copy.has-react > .reply-btn-bottom { margin-inline-end: -84px; }
 @media (max-width: 760px) {   /* on a phone the row keeps no room at its end */
-  html.th-clean .row.out > .b:has(> .copy-btn) > .reply-btn-bottom, html.th-clean .row.out > .b:has(> .copy-btn):has(> .react-add) > .reply-btn-bottom { margin-inline-end: 0; }
+  html.th-clean .row.out > .b.has-copy > .reply-btn-bottom, html.th-clean .row.out > .b.has-copy.has-react > .reply-btn-bottom { margin-inline-end: 0; }
 }
 html.th-clean .reply-box > .reply-btn-bottom { justify-self: start; margin-inline-start: calc(min(100%, var(--measure) * 14 / 12) - 24px); }
 html.th-clean .reply-btn-bottom::before { content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px;
@@ -1305,7 +1305,7 @@ html.th-clean .chat-chev { width: 12px; color: var(--muted-foreground); }
    take its place; collapse — a chevron in the top right corner of the block (the same core button, the "Collapse" label — clean.js).
    It is a corner button like "Reply": 24, a 16 icon, the plate on hover only; its center is where the folded row's chevron was (18 from the edge)
    and its top is the first message line's (12 padding - 2, as Reply on a row) */
-html.th-clean .chat-group:has(> .b > .chat-head[aria-expanded="true"]) > .b { position: relative; padding: 12px 48px 12px 8px; border-radius: 12px;
+html.th-clean .chat-group.chat-open > .b { position: relative; padding: 12px 48px 12px 8px; border-radius: 12px;
   background: no-repeat center / 100% 100% var(--clean-dash); }
 html.th-clean .chat-group > .b > .chat-head[aria-expanded="true"] { position: absolute; z-index: 1; top: 10px; inset-inline-end: 6px; width: 24px; min-height: 0; height: 24px;
   padding: 0; justify-content: center; border-radius: 8px; background: none; }
@@ -2032,12 +2032,12 @@ html.th-clean .pal-reset:disabled { display: none; }
   /* a reply without the name line (the second in a row) has no room at the end here: "Reaction" and "Reply" sit in its time line
      under the text, not on the text's first line; when the reactions row is under the time they stay above it: the open picker
      row 18 + 6, a set reaction's badge 28 + 6 */
-  html.th-clean .row.out > .b:not(:has(> .byline)) > :is(.reply-btn, .reply-btn ~ .react-add) { top: auto; bottom: -4px; }
-  html.th-clean .row.out > .b:not(:has(> .byline)):has(> .reactions) > :is(.reply-btn, .reply-btn ~ .react-add) { bottom: 20px; }
-  html.th-clean .row.out > .b:not(:has(> .byline)):has(> .reactions > .react-chip) > :is(.reply-btn, .reply-btn ~ .react-add) { bottom: 30px; }
+  html.th-clean .row.out > .b:not(.has-byline) > :is(.reply-btn, .reply-btn ~ .react-add) { top: auto; bottom: -4px; }
+  html.th-clean .row.out > .b:not(.has-byline):has(> .reactions) > :is(.reply-btn, .reply-btn ~ .react-add) { bottom: 20px; }
+  html.th-clean .row.out > .b:not(.has-byline):has(> .reactions > .react-chip) > :is(.reply-btn, .reply-btn ~ .react-add) { bottom: 30px; }
   /* a file the session sent has its time line first and the picture under it: "Reply" stays on that line, not on the picture */
-  html.th-clean .row.out.sent-file > .b:not(:has(> .byline)) > .reply-btn { top: -2px; bottom: auto; }
-  html.th-clean .row.out.sent-file > .b:not(:has(> .byline)) > .meta { padding-inline-end: 28px; }   /* a long "<executor> sent you" wraps before it */
+  html.th-clean .row.out.sent-file > .b:not(.has-byline) > .reply-btn { top: -2px; bottom: auto; }
+  html.th-clean .row.out.sent-file > .b:not(.has-byline) > .meta { padding-inline-end: 28px; }   /* a long "<executor> sent you" wraps before it */
   html.th-clean .dock { padding: 0 12px calc(8px + env(safe-area-inset-bottom, 0px)); }
   html.th-clean .strip-row[data-k="wait"] { padding-inline: var(--space-500); }   /* feed with 16 margins, input field with 12 — the "Waiting for you" strip is 4 wider than the card */
   html.th-clean .row.mine > .b { width: auto; max-width: 88%; }
@@ -3369,8 +3369,8 @@ html.th-clean.th-clean-av #list .bus-srow .nm::before { content: ""; position: a
   top: calc(50% - var(--ic) / 2); width: var(--ic); height: var(--ic); background: var(--c-t2);
   -webkit-mask: url("compass.svg") center / contain no-repeat; mask: url("compass.svg") center / contain no-repeat; }
 /* sleeping — the image is quieter, like the name */
-html.th-clean.th-clean-av #list .srow[data-clean-k]:has(> .glyph:is([data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"])) > .txt::before,
-html.th-clean.th-clean-av #list .srow[data-clean-tile]:has(> .glyph:is([data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"])) .nm::before { opacity: .5; }
+html.th-clean.th-clean-av #list .srow[data-clean-k][data-look]:is([data-look="asleep"], [data-look="closed"], [data-look="absent"], [data-look="queued"]) > .txt::before,
+html.th-clean.th-clean-av #list .srow[data-clean-tile][data-look]:is([data-look="asleep"], [data-look="closed"], [data-look="absent"], [data-look="queued"]) .nm::before { opacity: .5; }
 @media not all and (max-width: 760px) {
 /* detailed: a single-line row (no preview) — a 32 tile needs 44, a list with two lines has its own height */
 html.th-clean.th-clean-detail.th-clean-av #list .srow[data-clean-d]:not([data-clean-two], .forks .srow) { min-height: 44px; }
@@ -3517,18 +3517,18 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
   /* the one bar of a chat (base.css): on the shell's ground with a soft line under it; "back", the magnifier and "More" 44 with 24
      icons at the edges, the name 14/20 semibold (the feed's size, not the screen title's serif) above the status and the chips;
      4 above, 4 between, 8 below. Only a chat's header (the one with .head-name): the other views' headers stay as in a browser */
-  html.th-clean.in-app main > .head:has(> .head-name) { min-height: 0; padding: 0; gap: 0; background: var(--c-shell); border-bottom-color: var(--c-line-soft); }
+  html.th-clean.in-app main > .head.two-rows { min-height: 0; padding: 0; gap: 0; background: var(--c-shell); border-bottom-color: var(--c-line-soft); }
   html.th-clean.in-app main > .head > .head-name { padding: 4px 0 8px; }
   html.th-clean.in-app main > .head > .head-name > h2 { font: 600 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: 0; }
   html.th-clean.in-app main > .head > .head-name > .head-sub > :is(.pill, .chip:not(.clean-bg)) { display: inline-block; height: auto; max-width: none; padding: 0 5px;
     font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); }
   html.th-clean.in-app main > .head > .head-name > .head-sub > .pill[data-s="idle"]:not([data-task], [data-clean-pause], [data-crew]) { display: none; }   /* here too a free session's header is its name alone */
-  html.th-clean.in-app main > .head:has(> .head-name) > :is(.btn.back, .fs-lupa) { width: 44px; height: 44px; }
-  html.th-clean.in-app main > .head:has(> .head-name) > .btn:not(.quiet, .stop-exec, .back) { margin-inline: 8px 4px; }   /* "Stop" while a turn runs: off the name and the magnifier */
-  html.th-clean.in-app main > .head:has(> .head-name) > .btn.back::before { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
-  html.th-clean.in-app main > .head:has(> .head-name) > .fs-lupa .icon { width: 24px; height: 24px; }
-  html.th-clean.in-app main > .head:has(> .head-name) .menu-wrap > .menu-btn { width: 44px; height: 44px; }
-  html.th-clean.in-app main > .head:has(> .head-name) .menu-wrap > .menu-btn::after { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
+  html.th-clean.in-app main > .head.two-rows > :is(.btn.back, .fs-lupa) { width: 44px; height: 44px; }
+  html.th-clean.in-app main > .head.two-rows > .btn:not(.quiet, .stop-exec, .back) { margin-inline: 8px 4px; }   /* "Stop" while a turn runs: off the name and the magnifier */
+  html.th-clean.in-app main > .head.two-rows > .btn.back::before { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
+  html.th-clean.in-app main > .head.two-rows > .fs-lupa .icon { width: 24px; height: 24px; }
+  html.th-clean.in-app main > .head.two-rows .menu-wrap > .menu-btn { width: 44px; height: 44px; }
+  html.th-clean.in-app main > .head.two-rows .menu-wrap > .menu-btn::after { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
   /* the search field is folded away until it is pulled in (js/pullfind.js): a pull down on the list from its top brings it above the
      tabs, a tap in it opens the search (html.find-open: the hub's name steps aside, "Cancel" stands next to the field, the tabs stay).
      The row of the field is 0 high at rest and 44 revealed (8 above the field, the tabs' own 8 below it); an ease between the two
@@ -3584,9 +3584,9 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
   /* the second line stops 12 short of what stands at its end: the plate, the status, both (8 apart); a margin, not a padding: with a padding the ellipsis is not drawn.
      The widths are clean.js's measures; before the first one a typical plate (44) and a counter (20) stand in */
   html.th-clean.th-clean-detail #list li.has-forks > .srow > .txt[data-clean-prev]::after { margin-inline-end: calc(var(--clean-plate-w, 44px) + 12px); }
-  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:has(> :is(.tag, .dot, .glyph:not([data-s="idle"], [data-s="dialog"], [data-task]))) > .txt[data-clean-prev]::after { margin-inline-end: calc(var(--clean-mark-w, 20px) + 12px); }
-  html.th-clean.th-clean-detail #list li.has-forks > .srow:has(> :is(.tag, .dot, .glyph:not([data-s="idle"], [data-s="dialog"], [data-task]))) > .txt[data-clean-prev]::after { margin-inline-end: calc(var(--clean-plate-w, 44px) + 8px + var(--clean-mark-w, 20px) + 12px); }
-  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:has(> :is(.tag, .dot, .glyph:not([data-s="idle"], [data-s="dialog"], [data-task]))) > .txt .lb { margin-inline-end: calc(var(--clean-mark-w, 20px) + 12px); }
+  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow[data-look]:is([data-mark], :not([data-look="idle"], [data-look="dialog"], [data-task])) > .txt[data-clean-prev]::after { margin-inline-end: calc(var(--clean-mark-w, 20px) + 12px); }
+  html.th-clean.th-clean-detail #list li.has-forks > .srow[data-look]:is([data-mark], :not([data-look="idle"], [data-look="dialog"], [data-task])) > .txt[data-clean-prev]::after { margin-inline-end: calc(var(--clean-plate-w, 44px) + 8px + var(--clean-mark-w, 20px) + 12px); }
+  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-look]:is([data-mark], :not([data-look="idle"], [data-look="dialog"], [data-task])) > .txt .lb { margin-inline-end: calc(var(--clean-mark-w, 20px) + 12px); }
   /* the status: the end of the second line, one 20 box (the counter, the dot, the wave, the marks); beside the plate when the row has one */
   html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued) > :is(.tag, .dot, .glyph:not([data-s="idle"], [data-s="dialog"], [data-task])) {
     position: absolute; inset-inline-end: 8px; bottom: 10px; margin: 0; }
@@ -3607,7 +3607,7 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
   html.th-clean.th-clean-detail #list li.has-forks > .fork-toggle::after { content: ""; position: absolute; inset: -12px -8px; }
   html.th-clean.th-clean-detail #list .fork-toggle .n { display: inline; }
   html.th-clean.th-clean-detail #list .fork-toggle .chev { width: 16px; height: 16px; -webkit-mask-size: 16px; mask-size: 16px; translate: none; }
-  html.th-clean.th-clean-detail #list .fork-toggle:is(.wants, :has(.fdot.wants)) { background: var(--c-alert-soft); color: var(--destructive); }
+  html.th-clean.th-clean-detail #list .fork-toggle.wants[aria-expanded] { background: var(--c-alert-soft); color: var(--destructive); }
   /* a row open in the chat is no selection on a list that is a screen of its own */
   html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow[aria-current="true"] { background: none; box-shadow: none; }
   html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued):active { background: var(--c-fill); }
@@ -3816,7 +3816,7 @@ html.th-clean.in-app {
 @media (max-width: 760px) {
   html.th-clean.in-app aside { --c-glass: var(--c-glass-list); }
   /* the material, one rule for every capsule: the backdrop blurred and a lit top edge; no rim and no shadow (the layout hides its stroke) */
-  html.th-clean.in-app :is(.navmenu, .active-bar:not(.app-switch .sk-tabs), main > .head:has(> .head-name) > :is(.btn.back, .head-name, .fs-lupa.btn, .btn.stop-turn),
+  html.th-clean.in-app :is(.navmenu, .active-bar:not(.app-switch .sk-tabs), main > .head.two-rows > :is(.btn.back, .head-name, .fs-lupa.btn, .btn.stop-turn),
     .clean-queue:has(> .strip-sum:only-child), .dock-inner form.composer:not(.dragging)) {
     background: var(--c-glass); -webkit-backdrop-filter: var(--c-glass-filter); backdrop-filter: var(--c-glass-filter);
     box-shadow: inset 0 1px 0 var(--c-glass-shine); }
@@ -3848,17 +3848,17 @@ html.th-clean.in-app {
      status and the chips under it, the avatar at its start), the actions — over a fade of the feed's own color 84 high (100% → 85% at
      .55 → 0). The head takes no taps between the capsules. Only a chat's head (the one with .head-name): the screens of Settings keep theirs */
   html.th-clean.in-app main { position: relative; }
-  html.th-clean.in-app main > .head:has(> .head-name) { position: absolute; z-index: 5; inset: 0 0 auto 0; box-sizing: border-box; min-height: 64px; padding: 4px 12px 0; gap: 8px;
+  html.th-clean.in-app main > .head.two-rows { position: absolute; z-index: 5; inset: 0 0 auto 0; box-sizing: border-box; min-height: 64px; padding: 4px 12px 0; gap: 8px;
     flex-wrap: nowrap; border-bottom: 0; background: none; pointer-events: none; align-items: center; }   /* the layout's row: padding 4/12/0/12, gap 8, the capsules centred in a row of 60 (back's centre at 34); a taller name box makes the row taller, clean.js measures the head for the feed */
   html.th-clean.in-app main > .head > * { pointer-events: auto; }   /* for any head: only the chat's takes no taps itself */
-  html.th-clean.in-app main > .head:has(> .head-name)::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto 0; height: max(84px, calc(var(--lg-head, 64px) + 20px)); pointer-events: none;
+  html.th-clean.in-app main > .head.two-rows::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto 0; height: max(84px, calc(var(--lg-head, 64px) + 20px)); pointer-events: none;
     background: linear-gradient(to bottom, var(--c-glass-fade), color-mix(in srgb, var(--c-glass-fade) 85%, transparent) 55%, transparent); }
-  html.th-clean.in-app main > .head:has(> .head-name) ~ .feed { padding-top: calc(var(--lg-head, 64px) + 4px); scroll-padding-top: calc(var(--lg-head, 64px) + 4px); }
-  html.th-clean.in-app main > .head:has(> .head-name) > .btn.back { position: relative; border-radius: 22px; color: var(--c-t1); }
+  html.th-clean.in-app main > .head.two-rows ~ .feed { padding-top: calc(var(--lg-head, 64px) + 4px); scroll-padding-top: calc(var(--lg-head, 64px) + 4px); }
+  html.th-clean.in-app main > .head.two-rows > .btn.back { position: relative; border-radius: 22px; color: var(--c-t1); }
   /* a finger's target wider than the circle that shows: the header lets a touch beside its capsules through to the feed under
      it, so a tap a few px off the round "back" opened whatever line had scrolled there. The area reaches the screen's edge,
      12 above the circle (the top of a one-line header), halfway to the name and 8 below; the circle keeps its size */
-  html.th-clean.in-app main > .head:has(> .head-name) > .btn.back::after { content: ""; position: absolute; inset-block: -12px -8px; inset-inline: -12px -4px; }
+  html.th-clean.in-app main > .head.two-rows > .btn.back::after { content: ""; position: absolute; inset-block: -12px -8px; inset-inline: -12px -4px; }
   /* the name box fills the room between "back" and the actions (218 × 48 on a 390 screen), r16, padding 0/16/0/8 with the avatar 32 and a gap
      of 10 (the text starts 50 in; with no avatar 16); a long name still wraps whole (base.css): the capsule grows downward instead of cutting it */
   html.th-clean.in-app main > .head > .head-name { position: relative; flex: 1 1 0; box-sizing: border-box; min-width: 0; min-height: 48px; padding: 5px 16px; gap: 0; justify-content: center;
@@ -3869,11 +3869,11 @@ html.th-clean.in-app {
      turn is over): the Forma Regular stop-circled 24, drawn on the button itself. The words stay in the button (font-size 0 keeps them for
      a screen reader and the title); it is the core's own button, so Tab and the keyboard reach it in the header's order */
   html.th-clean.in-app main > .head:has(> .stop-turn) > .fs-lupa { display: none; }
-  html.th-clean.in-app main > .head:has(> .head-name) > .btn.stop-turn { order: 2; flex: none; box-sizing: border-box; width: 88px; height: 44px; min-height: 0; margin: 0;
+  html.th-clean.in-app main > .head.two-rows > .btn.stop-turn { order: 2; flex: none; box-sizing: border-box; width: 88px; height: 44px; min-height: 0; margin: 0;
     padding: 0; padding-inline-end: 44px; gap: 0; justify-content: center; border: 0; border-radius: 22px; font-size: 0; color: var(--c-t1); }
-  html.th-clean.in-app main > .head:has(> .head-name) > .btn.stop-turn::before { content: ""; flex: none; width: 24px; height: 24px; background: currentColor;
+  html.th-clean.in-app main > .head.two-rows > .btn.stop-turn::before { content: ""; flex: none; width: 24px; height: 24px; background: currentColor;
     -webkit-mask: url("i/stop-circled.svg") center / 24px no-repeat; mask: url("i/stop-circled.svg") center / 24px no-repeat; }
-  html.th-clean.in-app main > .head:has(> .head-name) > .btn.stop-turn:disabled { color: var(--c-t3); }
+  html.th-clean.in-app main > .head.two-rows > .btn.stop-turn:disabled { color: var(--c-t3); }
   html.th-clean.in-app main > .head > .head-name .head-av { position: absolute; inset-block: 0; inset-inline-start: 8px; display: block; width: 32px; height: 32px; margin-block: auto; border-radius: 8px; }
   /* the layout's type, from its 1,125 step: the name Geist SemiBold 17, the status Geist Regular 12 right under it, both with the font's own line height */
   html.th-clean.in-app main > .head > .head-name > h2 { font: 600 calc(17px * var(--c-rel) / 1.125)/normal var(--font); }
@@ -3881,9 +3881,9 @@ html.th-clean.in-app {
     font: 400 calc(12px * var(--c-rel) / 1.125)/normal var(--font); }
   html.th-clean.in-app main > .head > .head-name > .head-sub > .pill:not(.chip):is([data-s="dialog"], [data-s="failed"]) { color: var(--destructive); }
   /* the actions are one capsule of 88 × 44: the magnifier's button is the glass and is as wide as both, the "More" button lies over its second half */
-  html.th-clean.in-app main > .head:has(> .head-name) > .fs-lupa.btn { box-sizing: border-box; width: 88px; height: 44px; padding: 0; padding-inline-end: 44px; border-radius: 22px; color: var(--c-t1); }
-  html.th-clean.in-app main > .head:has(> .head-name) > :is(.fs-lupa, .stop-turn) ~ .menu-wrap { margin-inline-start: -52px; }
-  html.th-clean.in-app main > .head:has(> .head-name) > .head-name ~ .spacer { display: none; }
+  html.th-clean.in-app main > .head.two-rows > .fs-lupa.btn { box-sizing: border-box; width: 88px; height: 44px; padding: 0; padding-inline-end: 44px; border-radius: 22px; color: var(--c-t1); }
+  html.th-clean.in-app main > .head.two-rows > :is(.fs-lupa, .stop-turn) ~ .menu-wrap { margin-inline-start: -52px; }
+  html.th-clean.in-app main > .head.two-rows > .head-name ~ .spacer { display: none; }
 
 
   /* the field is the same glass; it and the queue capsule lie straight on the feed (no backing of the dock, no fade): the feed runs the

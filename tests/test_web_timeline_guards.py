@@ -25,7 +25,7 @@ globalThis.setInterval=()=>0;globalThis.t=k=>k;   // backoff.js counts down on t
 const backoff=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync('modules/web/static/js/backoff.js','utf8').replace(/import[^;]+;/g,'')).toString('base64'));
 Object.assign(globalThis,backoff);   // timeline.js imports from backoff.js: the import is stripped below
 globalThis.S={snap:{epoch:'one',sessions:[{name:'sample',session_id:'first'}],timeline_rev:{sample:1},timelines:{}},reading:()=>false,selected:'sample'};
-globalThis.renderLive=()=>{renders++;};
+globalThis.renderLive=globalThis.renderSoon=()=>{renders++;};
 const kept=[];globalThis.keepMsgs=records=>{kept.push(records);};   // state.js: the delivery records a feed brings
 globalThis.msgOf=()=>undefined;
 const waitsEnded=[];globalThis.feedSkeletonDone=name=>{waitsEnded.push(name);};   // skeleton.js: its import is stripped below

@@ -151,7 +151,7 @@ test("the status stands beside the plate by the plate's measured width, and the 
   const at = (re) => PHONE_ROWS.search(re);
   const plate = at(/li\.has-forks > \.srow > \.txt\[data-clean-prev\]::after \{ margin-inline-end: calc\(var\(--clean-plate-w, 44px\) \+ 12px\)/);
   const mark = at(/> \.txt\[data-clean-prev\]::after \{ margin-inline-end: calc\(var\(--clean-mark-w, 20px\) \+ 12px\)/);
-  const both = at(/li\.has-forks > \.srow:has\(.*> \.txt\[data-clean-prev\]::after \{ margin-inline-end: calc\(var\(--clean-plate-w, 44px\) \+ 8px \+ var\(--clean-mark-w, 20px\) \+ 12px\)/);
+  const both = at(/li\.has-forks > \.srow\[data-look\]:is\(.*> \.txt\[data-clean-prev\]::after \{ margin-inline-end: calc\(var\(--clean-plate-w, 44px\) \+ 8px \+ var\(--clean-mark-w, 20px\) \+ 12px\)/);
   assert.ok(plate > 0 && mark > plate && both > mark, [plate, mark, both]);   // the rule for both comes last: the same weight, so the later wins
 });
 

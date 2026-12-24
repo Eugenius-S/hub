@@ -16,6 +16,8 @@ import { scheduleView, inTime, jobOf } from "./schedule.js";
 import { settingsView, settingsListScreen, settingsBackTo, narrowScreen, settingsEsc, settingsWidthChanged, rememberBeforeSettings } from "./settings.js";
 import { hubView, busNews } from "./hubs.js";
 import { jumpDown } from "./jumpdown.js";
+import { lending, sameMedia, takeMedia, wholeMarkup } from "./lent.js";
+import { ahead, collect, hasRows } from "./ahead.js";
 import { endHold, newest, stillHeld } from "./newhold.js";
 import { boardChoices, boardFrame, boardOpen, boardSwitch, markOpen } from "./boards.js";
 import { extView, extToolbar, extHide, extHold, extLoading, focusSearch, loadExtensions, registerBuiltIn, routeOf, sessionActions, slotNodes, viewBack } from "./ext.js";
@@ -179,7 +181,7 @@ function head(s) {
   const inApp = document.documentElement.classList.contains("in-app");
   const sub = inApp ? el("div", "head-sub") : h;
   if (inApp) {
-    const box = el("div", "head-name");
+    const box = el("div", "head-name"); h.classList.add("two-rows");
     sub.append(pill);
     box.append(title, sub);
     h.append(back, ...slotNodes("session.header.start", { session: s }).map(stand), box);
@@ -882,7 +884,7 @@ function feed(s, live) {
   const loadedItems = feedList(s.name);
   f.__items = loadedItems;   // the feed search (painted) gets the same list, no need to build it a second time
   const items = ex ? ex.items : loadedItems;
-  const nodes = feedItems(items, S.compact, !ex && ["busy", "starting", "dialog"].includes(s.state));
+  const nodes = collect(() => feedItems(items, S.compact, !ex && ["busy", "starting", "dialog"].includes(s.state)));
   if (ex) {   // an excerpt: instead of "Show earlier" — where it comes from and the way back; the past is not loaded on scroll
     const top = el("div", "row older excerpt-head");
     const b = el("button", "btn quiet small", t("web.search.back_to_feed"));
@@ -1009,8 +1011,8 @@ function withCards(f, inner, s, live) {
 // a changed one is replaced by the new one. Rows are matched by the entry key, the working rows, the "New" line and "Show
 // earlier" by kind and order; the stopwatch's text does not count (it ticks by itself, main.js), the look does (a theme marks the rows
 // it shows and does not take its marks off: another look puts the feed in anew). A row with an image or a video stays too, if the
-// build used the very same media nodes: the build takes them out of the row on the page (feed.js pic, player), and the kept
-// row gets them back (giveBack); a row whose media node is another one (a failed picture is made anew) is the new one. The other rows
+// build used the very same media nodes: they stay where they are, and the build has markers for them (lent.js); a row whose
+// media node is another one (a failed picture is made anew) is the new one. The other rows
 // (the reconnect countdown) are always new.
 // Question cards stay in place: new cards and those that changed order are placed from the end — a card already standing
 // where it should does not move (a second question in the middle of answering the first does not pull the first out).
@@ -1025,67 +1027,20 @@ function stamp(nodes) {
     const i = seen.get(n.className) || 0;
     if (!n.dataset.key) seen.set(n.className, i + 1);
     n.__slot = n.dataset.key ? "k" + n.dataset.key : n.className + "#" + i;
-    n.__built = look + "\0" + unticked(n.outerHTML);
+    n.__built = look + "\0" + unticked(wholeMarkup(n.outerHTML));
   }
 }
-// The build moves the media nodes of the rows on the page into its new rows (feed.js pic, player): the old row is left without
-// them. Whether the row stays is known only after the build (its markup is compared), so the media cannot be left in place: it
-// is put back (giveBack) into a row that stays. Taken before the build: where each media node stood, and the old row's height.
-// A media node that was moved (into a rebuilt row, or back into a kept one) is laid out again a frame later in Safari (a lazy
-// image gets its place later), and until then the row is shorter by the media's height.
-// The layout read that keeps the reader's place sees the rows above cut, scrolls up by that height, and a browser without
-// scroll anchoring (Safari) does not carry the view back when the media is there again: the text being read ran away by a
-// picture's height on every event of a working session. So a row whose media was moved, rebuilt or kept, keeps the height it
-// had (measured only where the browser needs it): put on the row in mergeFeed
-const mediaHeights = (live, measure) => {
-  const held = new Map();
-  if (live) for (const o of live.children) {
-    const media = o.__slot ? [...o.querySelectorAll("img, video")] : [];
-    if (media.length) held.set(o.__slot, { h: measure ? o.getBoundingClientRect().height : 0, since: o.__holdSince || 0, media: media.map((m) => ({ m, parent: m.parentNode, next: m.nextSibling })) });
-  }
-  return held;
-};
-// the fresh row holds the very nodes the old row had (same markup, same media: it is the same row)
-const sameMedia = (n, was) => {
-  const now = [...n.querySelectorAll("img, video")], had = was?.media || [];
-  return now.length === had.length && now.every((m, i) => m === had[i].m);
-};
-// last to first: a media node that stood before another one finds it back in its place
-function giveBack(was) {
-  for (let i = was.media.length - 1; i >= 0; i--) {
-    const { m, parent, next } = was.media[i];
-    if (m.parentNode !== parent) parent.insertBefore(m, next?.parentNode === parent ? next : null);
-  }
-}
-// The height is kept for as long as the row's media is not laid out again: two frames at least, and until every picture is
-// loaded and every video has its size (over a network a moved picture is fetched again, it takes hundreds of ms), but not
-// longer than HOLD_MAX since the first hold (a row held at the next redraw is measured with its hold: the time carries over,
-// otherwise a picture that never loads would keep the row tall for as long as the session has events)
-const HOLD_MAX = 5000;
-const laidOut = (m) => (m.tagName === "VIDEO" ? m.readyState > 0 || !!m.error : m.complete);
-function holdUntilLaidOut(rows, t0) {
-  let frames = 0;
-  const step = () => {
-    if (++frames > 2 && !rows.some((n) => n.isConnected && [...n.querySelectorAll("img, video")].some((m) => !laidOut(m))) || performance.now() - t0 > HOLD_MAX) {
-      for (const n of rows) { n.__holdSince = 0; n.style.removeProperty("min-height"); if (!n.getAttribute("style")) n.removeAttribute("style"); }
-    } else requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
-function mergeFeed(live, inner, cards, held) {
+function mergeFeed(live, inner, cards) {
   if (inner.hasAttribute("aria-live")) live.setAttribute("aria-live", "polite"); else live.removeAttribute("aria-live");
   const had = new Map();
   for (const o of live.children) if (o.__slot && !cards.includes(o)) had.set(o.__slot, o);
   const want = [...inner.childNodes];
   stamp(want);
   want.forEach((n, i) => {
-    const o = had.get(n.__slot), was = held?.get(n.__slot);
-    if (o && o.__built === n.__built && sameMedia(n, was)) { if (was) giveBack(was); adopt(o, n); want[i] = o; had.delete(n.__slot); }
+    const o = had.get(n.__slot);
+    if (o && o.__built === n.__built && sameMedia(n, o)) { adopt(o, n); want[i] = o; had.delete(n.__slot); }
   });
-  const now = performance.now();
-  const holding = want.filter((n) => n.querySelector?.("img, video") && held?.get(n.__slot)?.h > 0 && now - (held.get(n.__slot).since || now) < HOLD_MAX);   // the kept rows too: their media went back in
-  for (const n of holding) { const o = held.get(n.__slot); n.style.minHeight = o.h + "px"; n.__holdSince = o.since || now; }
-  for (const t of new Set(holding.map((n) => n.__holdSince))) holdUntilLaidOut(holding.filter((n) => n.__holdSince === t), t);
+  takeMedia([...want.filter((n) => n.parentNode !== live), ...cards], had, ANCHORLESS);
   const keep = new Set([...want, ...cards]);
   for (const o of [...live.childNodes]) if (!keep.has(o)) o.remove();
   let at = live.firstChild;
@@ -1606,13 +1561,12 @@ function renderMain0() {
   const card = same && S.anchor == null && !back ? cardAt(same, s.name, stick) : null;
   const pin = same && !stick && !card && S.anchor == null && !back ? rowAt(same) : null;
   renderSide(s);   // before the header: it holds the panel button
-  const held = same ? mediaHeights(same.querySelector(":scope > .feed-inner"), ANCHORLESS) : null;   // before the build: it takes the media out of the old rows
   const liveInner = same?.querySelector(":scope > .feed-inner");
-  const fresh = board ? boardFrame(s.name, kept) : feed(s, liveInner);
+  const fresh = board ? boardFrame(s.name, kept) : lending(liveInner, () => feed(s, liveInner), hasRows());
   // the same session — the feed stays the same node, only its content changes: scrolling (and trackpad inertia)
   // continues by itself, the position is neither read nor set anew. Previously every event of a working session
   // replaced the feed with a new node at a position read with a lag, and a step up was rolled back
-  if (same && liveInner) mergeFeed(liveInner, fresh.firstElementChild, fresh.__stay || [], held);
+  if (same && liveInner) mergeFeed(liveInner, fresh.firstElementChild, fresh.__stay || []);
   else if (same) same.replaceChildren(...fresh.childNodes);
   else if (!board) stamp(fresh.firstElementChild.children);   // a feed put in anew: its rows are matched from the next snapshot
   const f = same || fresh, stay = kept || same;
@@ -1683,7 +1637,14 @@ function renderMain0() {
   }
 }
 
-onRender(() => { renderMain(); renderList(); busNews(); landCard(); syncSwipeBack(); }, () => renderMain());
+onRender(() => { renderMain(); renderList(); busNews(); landCard(); syncSwipeBack(); }, () => renderMain(), {
+  ahead: (done) => {
+    const live = S.cur && $("main").dataset.for === S.cur.name && document.querySelector("main > .feed:not(.boards-body) > .feed-inner");
+    if (live) ahead(feedItem, (build, first) => lending(live, build, !first), done); else done();
+  },
+  chat: () => { renderMain(); landCard(); },
+  rest: () => { renderList(); busNews(); syncSwipeBack(); },
+});
 // a card link in the text (markdown.js:linkCards) at the address the page is already at: no hashchange, land on it anew;
 // a plugin that opened the card itself (hub.cardAt) has stopped the press: the page does not go there
 document.addEventListener("click", (e) => {
