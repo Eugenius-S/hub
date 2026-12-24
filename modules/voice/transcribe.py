@@ -98,6 +98,21 @@ def cloud_argv(state=None):
     return [sys.executable, CLOUD, "voice_cloud", "{wav}", "--state", state, *(["--lang", lang] if lang else [])]
 
 
+def cloud_proxy(cfg):
+    """The proxy names for the cloud row's process (a recording, the check before the row is chosen) when hub.json
+    `voice.proxy` is true (off by default, like telegram.proxy), else {}: the parts of the hub go out directly, and the
+    service may be closed to this network. They go through the environment, not the command line."""
+    if ((cfg or {}).get("voice") or {}).get("proxy") is not True:
+        return {}
+    from core import catalog
+    return catalog.settings_proxy()
+
+
+def _child(cfg, who):
+    """How a recognizer's process starts: no input; the cloud row alone takes the proxy (cloud_proxy)."""
+    return {"stdin": subprocess.DEVNULL, "env": {**os.environ, **(cloud_proxy(cfg) if who == "cloud" else {})}}
+
+
 def enabled(cfg, state=None):
     """Voice is set up: a recognition command, the cloud row is chosen, or the built-in model is installed."""
     return bool(command(cfg)) or bool(local_argv(state)) or bool(cloud_argv(state))
@@ -238,7 +253,7 @@ def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None
             raise _fail(f"ffmpeg rc={conv.returncode}: {conv.stderr.decode(errors='replace').strip()[-200:]}", "ffmpeg_failed")
         for i, (who, argv) in enumerate(plan):
             try:
-                return _recognize(argv, wav, who, cancel, deadline)
+                return _recognize(argv, wav, who, cancel, deadline, cfg)
             except (Empty, Stopped):   # no speech is the answer; a cancel or a deadline stops the fallback too
                 raise
             except VoiceError as e:
@@ -250,13 +265,13 @@ def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None
                     raise
 
 
-def _recognize(argv, wav, who, cancel, deadline):
+def _recognize(argv, wav, who, cancel, deadline, cfg):
     """One recognizer on the WAV: the command (cmd), the cloud row or the local model -> the text."""
     # the cloud has its own time: 30 s and the length of the recording (16 kHz, 16 bit: 32000 bytes a second), then
     # the local model still has its own
     timeout = CLOUD_WAIT + os.path.getsize(wav) // 32000 if who == "cloud" else TIMEOUT
     try:
-        out = _run([a.replace("{wav}", wav) for a in argv], timeout, cancel, deadline, stdin=subprocess.DEVNULL)
+        out = _run([a.replace("{wav}", wav) for a in argv], timeout, cancel, deadline, **_child(cfg, who))
         # bytes — and parsing is done here: on Windows text=True decodes in the reader thread, and non-UTF-8 output gave
         # stdout None instead of an error (ValueError — the output is not UTF-8)
         stdout = out.stdout.decode("utf-8")

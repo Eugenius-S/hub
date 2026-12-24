@@ -1089,6 +1089,18 @@ def user_env(proxy=True):
     return {k: str(v) for k, v in env.items() if k in names} if isinstance(env, dict) else {}
 
 
+def settings_proxy():
+    """The proxy names of user_env for one process whose owner asked for it (telegram.proxy, voice.proxy), to lay over
+    its environment. One value under both spellings of a scheme, as for NO_PROXY: urllib lets the lowercase one win, and
+    a stale https_proxy of the process would beat the settings' HTTPS_PROXY."""
+    env, out = user_env(), {}
+    for name in ("https_proxy", "http_proxy"):
+        value = env.get(name) or env.get(name.upper())   # the lowercase one wins, as in urllib
+        if value:
+            out[name] = out[name.upper()] = value
+    return out
+
+
 def model_remap(name):
     """The name remaps the models Claude Code takes: ANTHROPIC_MODEL, ANTHROPIC_DEFAULT_<alias>_MODEL,
     ANTHROPIC_SMALL_FAST_MODEL, CLAUDE_CODE_SUBAGENT_MODEL."""

@@ -505,7 +505,8 @@ def step_voice_cloud(job):
             ffmpeg.install(job.state, ff, say=job.say, progress=job.progress, log=job.log)
     except (install.Refused, ffmpeg.Refused, fetch.Failed, OSError) as e:
         return job.finish("failed", why=getattr(e, "why", None) or "ffmpeg", text=str(e)[-800:])
-    from modules.voice import chatgpt
+    from modules.voice import chatgpt, transcribe
+    os.environ.update(transcribe.cloud_proxy(catalog.config_or_last(job.state)))   # this process is the step's own
     job.say(i18n.t("cli.setup.voice_checking"))
     why = chatgpt.check(job.state, install.base(i18n.current()))
     if job.cancelled() or install.off_marked(job.state) or install.stop_marked(job.state):

@@ -126,23 +126,15 @@ NET_ENV = ("NO_PROXY", "no_proxy")   # never a proxy itself: that could only add
 def telegram_proxy():
     """The proxy names of the Claude Code settings for the Telegram bot alone, when hub.json `telegram.proxy` is true (off
     by default): a provider that blocks the Bot API address leaves the bot deaf and mute while the proxy reaches it
-    (2026-12-01). Read on every start of the part — `hub restart telegram` applies it; the rest of the parts stay direct.
-    One value under both spellings of a scheme, as for NO_PROXY: urllib lets the lowercase one win, and a stale
-    https_proxy of the process would beat the settings' HTTPS_PROXY."""
+    (2026-12-01). Read on every start of the part — `hub restart telegram` applies it; the rest of the parts stay direct."""
     try:
         if (_catalog.load_config(default_state_dir()).get("telegram") or {}).get("proxy") is not True:
             return {}
-        env = _catalog.user_env()
+        return _catalog.settings_proxy()
     except Exception as e:   # unreadable settings: the bot keeps the environment it has, and the log says why
         say(f"telegram.proxy: hub.json or Claude Code settings not read, the bot starts without the proxy: "
             f"{type(e).__name__}")
         return {}
-    out = {}
-    for name in ("https_proxy", "http_proxy"):
-        value = env.get(name) or env.get(name.upper())   # the lowercase one wins, as in urllib
-        if value:
-            out[name] = out[name.upper()] = value
-    return out
 
 
 def net_env(name=None):
