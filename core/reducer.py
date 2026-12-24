@@ -4432,7 +4432,8 @@ WATCH_TROUBLE = T("core.msg.watch_trouble", "is in trouble")
 WATCH_FACTS = {"undelivered": T("core.msg.watch_undelivered", "a message is not delivered to it"),
                "crashloop": T("core.msg.watch_crashloop", "the process falls and comes up again"),
                "stalled": T("core.msg.watch_stalled", "stands after a cut turn"),
-               "background": T("core.msg.watch_background", "a command or an agent has run in the background for long")}
+               "background": T("core.msg.watch_background", "a command or an agent has run in the background for long"),
+               "step": T("core.msg.watch_step", "a step has been running for long and nothing in it moves")}
 
 
 def _watch_alert(st, ev, data, ctx):
@@ -4478,8 +4479,7 @@ def _watch_alert(st, ev, data, ctx):
     ctx["notify"](ev, coretext.join(
         head, T("core.msg.watch_steps", "\nLast steps:\n{tail}").format(tail=tail) if tail else "", advice,
         T("core.msg.watch_decide", "\nLook at hub show {name} and decide: wait, write to it, stop or restart it. A false "
-                                   "alarm — do nothing. Write to the owner only if their decision is needed.").format(
-            name=name)))
+          "alarm — do nothing. Write to the owner only if their decision is needed.").format(name=name)))
 
 
 NAME_MAX = 40

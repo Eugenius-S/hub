@@ -41,6 +41,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   temporary folder of its own
 - Voice control: "Send again" on dictated words that were not delivered answers no card that has opened since, like the
   first send. Needs `hub restart web` and a reload of the page
+- The watchdog tells the hub about a command that hangs. When a session's step (a command, a read or an edit of a file)
+  has no result and for 10 minutes its processes hardly use the processor and its output does not grow, the hub gets one
+  message: which session, which command, for how long. Before, any other life in the session, such as a helper or a
+  background command, hid such a step. The watchdog stops nothing: the hub looks and decides. A long test or build that
+  works, a helper's work, a question to you and the computer's sleep are not reported. Claude Code itself cuts a Bash
+  command off at its own limit (10 minutes at most by default), so for a command the message comes where that limit is
+  raised. It needs no setting and no model. Needs `hub restart`
 - A scheduled job whose prompt has no words (a dash, for a job that only its check wakes) is titled by its id on the
   Schedule page. It read "—", so several such jobs could not be told apart. A line of signs only is also skipped when the
   title is taken from a longer prompt. Two such jobs of one session are two rows now: they were joined into one, which

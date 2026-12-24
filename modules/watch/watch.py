@@ -21,12 +21,13 @@ import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
-from core import catalog, coretext, forms, journal, langdata, minihub, owner, parking, redact, reducer, restart, spool  # noqa: E402
-from core import machines  # noqa: E402
+from core import (catalog, coretext, forms, journal, langdata, machines, minihub, owner, parking, redact,  # noqa: E402
+                  reducer, restart, spool)
 from core.coretext import T  # noqa: E402
 from core.daemon import SLEPT_MIN  # noqa: E402
 from core.machines import COMMAND_CONFIRM_SECONDS  # noqa: E402
 from core.hold import Hold  # noqa: E402
+from modules.watch.steps import Steps, dur as _dur  # noqa: E402
 # the v1.4.0 page server imports this file during the update's self-check with its own core.machines in memory (no
 # SLEEP): without the fallback every snapshot failed, "No connection" for the whole check (tests/test_old_page_server)
 SLEEP = getattr(machines, "SLEEP", ("asleep", "parked", "retired"))
@@ -138,12 +139,6 @@ BG_WHY = T("core.watch.background", "In the background, {what} \"{title}\" has b
 BG_ADVICE = T("core.watch.background_advice", "Ask it (hub send) whether this is still needed: a server or a watch "
               "\"until the end\" will not finish by themselves and hold the session \"in the background\" and the hub's "
               "restart. Not needed — let it stop.")
-
-
-def _dur(s):
-    s = int(s)
-    return T("core.watch.dur_hours", "{h} h {m} min").format(h=s // 3600, m=s % 3600 // 60) if s >= 3600 else \
-        T("core.watch.dur_minutes", "{m} min").format(m=s // 60)
 
 
 def _tasks_base():
@@ -762,7 +757,7 @@ class Watcher:
         self.bugs = []      # core failure deviations not yet reported
         self.path = os.path.join(state_dir, "journal.jsonl")
         self.offset = 0
-        self.hold = Hold()
+        self.hold, self.running = Hold(), Steps(guess_output)  # running: a step that hangs is an alert (steps.py)
         self.state = reducer.empty()
         self.steps = {}     # session -> the last WINDOW steps
         self.counted = {}   # session -> how many steps in total (the steps window does not grow on a long turn)
@@ -907,6 +902,7 @@ class Watcher:
         if "dark" in self.state:   # the Mac between sleeps (reducer _dark): a model call would hang as a turn would;
             self.facts(now)        # what the state shows without a model is still judged (a crash loop)
             return
+        self.running.judge(self, now)
         self.decide(now)
 
     def just_woke(self, now, awake):
@@ -924,6 +920,7 @@ class Watcher:
         started = self.started
         for e, known in reducer.verdicts(self.read(), "accepted"):   # read holds back a last line with no verdict yet
             self.feed(e, now, known)
+            self.running.feed(e, known)
         if not self.started:   # a read of the past (the start, a re-read from the start): the line it held back is the past too
             self.past = max(self.past, (self.hold.event or {}).get("seq", 0))
         if started:   # rotation in the middle of a pass: the repeated tail is the past, and what is read further is already new
