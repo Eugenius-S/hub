@@ -5,7 +5,7 @@ import { acts, fieldFree } from "/static/js/pageacts.js";
 import { S, sessionName } from "/static/js/state.js";
 import { t } from "/static/js/i18n.js";
 import { sectionNames } from "/static/js/settings.js";
-import { controls, press, theirs } from "./controls.js";
+import { alone, controls, press, theirs } from "./controls.js";
 import { listOrder, own, screen, secrets, settled, typing } from "./look.js";
 import { ending, plain, tail, without } from "./phrases.js";
 
@@ -20,7 +20,7 @@ const pageOf = (id) => PAGES[id] || (id.startsWith("set-") && sectionNames().som
 export const pressable = () => controls();
 export { theirs };
 const byId = (id) => controls().find((x) => x.id === id);
-const pressing = (id, want) => { const c = byId(id); return c ? { steps: [press(c, want, t("web.dive.press_only"), () => { const now = byId(id); return now && { node: now.node, item: now.item }; })] } : say("clarify"); };
+const pressing = (id, want) => { const c = byId(id); return c ? { steps: [press(c, want, t("web.dive.press_only"), () => alone(id))] } : say("clarify"); };
 const CONTROLS = 40;   // of them the model gets: the page's tabs, buttons and switches in sight
 const MOST = 140;   // names the model gets: a big hub has hundreds of sleeping sessions, and each name costs time
 

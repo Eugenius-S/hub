@@ -62,6 +62,16 @@ class Words(D.Dive):
         self.assertEqual(got[-1]["eval"], [403, 0])
         self.assertFalse([e for e in self.spooled() if "remove" in e["type"]])
 
+    def test_a_control_drawn_anew_is_pressed_by_its_present_state_and_only_when_it_is_the_one(self):
+        put = """(() => { const box = document.createElement('div'); box.id = 'box'; document.querySelector('#main').append(box); window.hits = [];
+          window.draw = (rows) => { box.innerHTML = ''; for (const [text, on] of rows) { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-pressed', on); b.onclick = () => hits.push(text + on); box.append(b); } };
+          draw([['Loud', false], ['Copy it', false], ['Paint', false]]); })()"""
+        step = "(import('/ext/dive/controls.js').then((m) => { const c = m.controls().find((x) => x.title === %s); D.runner.start([m.press(c, true, 'x', () => m.alone(c.id))]); draw(%s); }), 1)"
+        for title, rows, hits in (("Paint", [["Paint", False]], ["Paintfalse"]), ("Loud", [["Loud", True]], []), ("Copy it", [["Copy it", False], ["Copy it", False]], [])):
+            with self.subTest(title):
+                got = self.page(*self.at(), js(put), {"eval": step % (json.dumps(title), json.dumps(rows))}, {"sleep": 900}, {"eval": "hits"})
+                self.assertEqual(got[-1]["eval"], hits)
+
     def test_what_the_page_asks_by_itself_is_not_taken_for_the_presss_doing(self):
         put = """(() => { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Paint blue'; const ask = (u, d) => fetch(u, { method: 'POST', headers: { 'X-Hub': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
           b.onclick = () => { ask('/api/paths', { items: [] }); ask('/api/setup/run', { step: 'doctor' }); window.blue = 1; }; document.querySelector('#main').append(b); })()"""

@@ -33,8 +33,11 @@ const awaited = (s) => (s.status !== "waiting" ? [] : [...(s.pending || []).flat
   ...(s.requests || []).filter((r) => r.state === "needs-owner").map((r) => cut(`tool ${r.tool}: ${r.why || ""}`, ROW)), ...(s.label ? [cut(s.label, ROW)] : [])]);
 const needed = (s) => [...(s.pending || []), ...(s.requests || []).filter((r) => r.state === "needs-owner")].map((x) => x.tool).filter(Boolean).join(", ");
 // a session's line as a person reads it: without markup, code, addresses and the numbers of the inside
-export const clean = (s) => String(s ?? "").replace(/<\/?[a-z][^>]*>/gi, " ").replace(/\{[^{}]*\}?/g, " ").replace(/`+|\*{1,3}(?=\S)|(?<=\S)\*{1,3}|(?:^|\s)#{1,4}(?=\s)/g, "").replace(/https?:\/\/([^/\s)]+)\S*/g, "$1")
-  .replace(/\b(?:[mqd]\d{4,}(?:x\d+)?|[0-9a-f]{7,40}(?=\b))\b/g, (x) => (/^\d+$/.test(x) || /^[a-f]+$/.test(x) ? x : "")).replace(/\(\s*[,;]?\s*\)/g, " ").replace(/\s+([,.;:!?])/g, "$1").replace(/\s+/g, " ").trim();
+const TAG = /<\/?(?:feed|b|i|code|pre|a|br|p|div|span|details|summary|system|[a-z]+(?:-[a-z]+)+)(?:\s[^<>]*)?>/gi;
+const NUMBER = /\b(?:[mqd]\d{4,}(?:x\d+)?|[0-9a-f]{7,40})\b/g;   // of a message, a card, a task; of a commit
+export const clean = (s) => String(s ?? "").replace(TAG, " ").replace(/\{\s*"[^{}]*\}?/g, " ").replace(/`+/g, "").replace(/(?<![\w*])(\*{1,3})(?=\S)([^*]+?)(?<=\S)\1(?![\w*])/g, "$2")
+  .replace(/https?:\/\/([^/\s)]+)\S*/g, "$1").replace(NUMBER, (x) => (/^\d+$/.test(x) || /^[a-f]+$/.test(x) ? x : ""))
+  .replace(/\(\s*[,;]?\s*\)/g, " ").replace(/\s+([,.;:!?])/g, "$1").replace(/\s+/g, " ").trim();
 const gist = (s) => clean(s.gist?.text || s.out_head || "");
 
 function row(i) {
@@ -76,7 +79,7 @@ export function headline(id) {
   return s && (one("waits", s.status === "waiting" && ((s.pending || []).flatMap(asked)[0] || s.label || needed(s)), s.since) || (s.status === "working" && one("works", clean(s.recap?.text), s.recap?.ts)) || one(s.status === "working" ? "works" : "rests", gist(s), s.gist?.ts || s.out_head_ts));
 }
 const byState = (state) => live().filter((s) => s.status === state).sort((a, b) => (b.last_out || 0) - (a.last_out || 0)).map((s) => s.name);
-const heard = () => live().filter((s) => (s.gist?.ts || 0) > Date.now() / 1000 - 3600 && clean(s.gist.text).split(" ").length > 2).sort((a, b) => (b.role === "agent") - (a.role === "agent") || b.gist.ts - a.gist.ts)
+const heard = () => live().filter((s) => (s.gist?.ts || 0) > Date.now() / 1000 - 3600 && clean(s.gist.text).replace(/[^\p{L}]/gu, "").length > 3).sort((a, b) => (b.role === "agent") - (a.role === "agent") || b.gist.ts - a.gist.ts)
   .map((s) => ({ id: s.name, text: cut(clean(s.gist.text), 90).replace(/([^.!?\u2026])$/, "$1.") }));
 export const known = { news: heard, working: () => byState("working"), waiting: () => byState("waiting"),
   limits: () => windows().map(([id, n, w]) => ({ id, window: windowName(n), left: 100 - Math.round(w.used * 100) })) };
@@ -87,7 +90,7 @@ const task = (d) => `${d.state}, ${ago(d.since)}: ${cut(d.words || d.context, 20
 // a word of the request is there by its beginning: the endings differ, the same word in another language comes from the model too
 const stems = (words) => plain(words || "").split(" ").filter((w) => w.length > 2).map((w) => w.slice(0, Math.max(4, w.length - 2)));
 // when it last did something: an executor may have said nothing to anybody
-const lately = (s) => Math.max(s.gist?.ts || 0, s.out_head_ts || 0, s.since || 0);
+const lately = (s) => Math.max(s.gist?.ts || 0, s.out_head_ts || 0, s.away?.ts || 0, ["working", "waiting"].includes(s.status) ? s.since || 0 : 0);   // going to sleep is nothing done
 function sessions({ words, state, minutes }) {
   const own = stems(words), since = minutes > 0 ? Date.now() / 1000 - minutes * 60 : 0, spoke = (s) => s.gist?.ts || s.out_head_ts || 0;
   const score = (s) => { const name = plain(s.name), all = ` ${plain([s.name, s.about, gist(s), s.away?.text, s.recap?.text].join(" "))}`; return own.reduce((n, w) => n + (name.includes(w) ? 3 : all.includes(` ${w}`) ? 1 : 0), 0); };

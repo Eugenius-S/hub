@@ -93,6 +93,13 @@ export function createQuick(t, sounds) {
     if (last) rest = rest.slice(0, -last.length).trim();
     return rest && choose(rest);
   }
+  // "the session that mended the relay", "who did the tiles", "… and open it": not words to look for but a task
+  function task(rest) {
+    const all = rest.split(" "), ands = new Set(["and", "then", ...plain(t("web.dive.say_and")).split(" ")]);
+    if (words.one.some((x) => rest.startsWith(x + " ")) && words.what.includes(all[0])) return true;
+    return all.some((w, i) => (words.kind.includes(w) && !words.which.includes(w) && words.which.includes(all[i + 1]))
+      || (ands.has(w) && [words.open, words.press, words.tell].some((list) => head(all.slice(i + 1).join(" "), list))));
+  }
   function faint(text, items) {
     const p = polite(plain(text), words.hey), open = head(p, words.open);
     return (open && named(cut(p, open), items, (rest) => sounds.rank(rest, items, FAINT).map((x) => ({ ...x, long: sounds.long(rest) })))) || [];
@@ -112,8 +119,7 @@ export function createQuick(t, sounds) {
       const find = head(p, words.find);
       if (find) {
         let rest = cut(p, find);
-        // "find the session that mended the relay and open it": not words to look for but a task
-        if ([words.which, words.open, words.press, words.tell, words.it].some((list) => list.some((w) => ` ${rest} `.includes(` ${w} `)))) return null;
+        if (task(rest)) return null;
         const about = head(rest, words.about);
         if (about) rest = cut(rest, about);
         // how many words to look for, and how many of politeness stand after them
@@ -147,14 +153,14 @@ export function createQuick(t, sounds) {
       if (focus && (all.length < 5 || has(words.it))) return false;   // "why?", "what is next?"
       if (words.hub.some((stem) => all.some((w) => w.startsWith(stem) || w.replace(ARTICLE, "").startsWith(stem)))) return false;
       const near = [...awake(all.join(" "), places), ...places.filter((x) => !x.session)], asking = new Set(asks.flat().join(" ").split(" "));   // or a name that several have: "playground"
-      return !this.about(text, places) && !all.some((w) => w.length > 4 && !asking.has(w) && !words.what.includes(w) && sounds.rank(w, near)[0]?.score >= 0.8);
+      return !this.about(text, places) && !near.some((x) => x.names.some((n) => said.includes(` ${plain(n)} `))) && !all.some((w) => w.length > 4 && !asking.has(w) && !words.what.includes(w) && sounds.rank(w, near)[0]?.score >= 0.8);
     },
     // the beginning of a plain question whose name has not been said yet: nothing to ask about so far
     begun: (text) => { const p = polite(plain(text), words.hey); return asks.some(([before]) => before === p); },
     // a question of other words that names one session and asks to do nothing: its data goes with the first request
     about(text, items) {
       const p = polite(plain(text), words.hey), has = (list) => list.some((w) => ` ${p} `.includes(` ${w} `));
-      if (words.one.some((w) => ` ${p} `.includes(` ${w} `))) return "";   // "which session mended the relay": the name is what is asked for
+      const who = words.one.some((w) => p.startsWith(w + " "));   // "which session mended the relay": the name itself is asked for
       if (!has(words.what) || has(words.tell) || has(words.open) || has(words.find) || has(words.press)) return "";
       const asking = new Set(asks.flat().join(" ").split(" ")), all = p.split(" ").filter((w) => !asking.has(w)), out = new Map(), near = awake(p, items);
       for (let i = 0; i < all.length; i++) for (const n of [1, 2, 3]) {
@@ -163,7 +169,8 @@ export function createQuick(t, sounds) {
         const [first, next] = sounds.rank(part.join(" "), near);
         if (first?.score >= 0.9 && first.score - (next?.score || 0) >= 0.05) out.set(first.id, 1);
       }
-      return out.size === 1 ? [...out.keys()][0] : "";
+      const [only] = out.size === 1 ? out.keys() : [];
+      return only && (!who || near.find((x) => x.id === only).names.some((n) => ` ${p} `.includes(` ${plain(n)} `))) ? only : "";
     },
     // nothing was near enough and the model has not understood either: the nearest names, to ask about
     guess(text, items, most = 2) {

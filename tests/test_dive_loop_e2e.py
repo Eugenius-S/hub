@@ -142,10 +142,10 @@ class Loop(D.Dive):
         self.assertFalse(got[-1]["eval"][1], got[-1]["eval"])
 
     def test_an_answer_waits_for_what_the_newer_phrase_turns_out_to_be(self):
-        for said, line in (("-", "maps is not done.|More details"), ("The schedule is empty.", "The schedule is empty.|")):   # a talk nearby; a question of its own
+        for said, line in (("-", "maps is not done.|More details"), ("The schedule is empty.", "The schedule is empty.|"), (None, "maps is not done.|More details")):   # a talk nearby; a question of its own
             with self.subTest(said):
                 got = self.page(*self.start(), *about("is maps done with the north"), js("window.old = asked.at(-1)[0]"), js("phrase('yes yes what is in the schedule')"),
-                                js("D.hear.answer({ no: old, text: 'maps is not done.' })"), {"sleep": 200}, {"eval": LINE}, js(f"answer({json.dumps(said)})"), {"sleep": 200}, {"eval": LINE})
+                                js("D.hear.answer({ no: old, text: 'maps is not done.' })"), {"sleep": 200}, {"eval": LINE}, js(f"answer({json.dumps(said)})" if said else "D.hear.answer({ no: asked.at(-1)[0], text: '', why: 'failed' })"), {"sleep": 200}, {"eval": LINE})
                 evals = [g["eval"] for g in got if isinstance(g.get("eval"), str)]
                 self.assertNotIn("not done", evals[0])
                 self.assertEqual(evals[1], line)
@@ -156,9 +156,9 @@ class Loop(D.Dive):
         self.assertIn("Didn't get", got[-1]["eval"][1])
 
     def test_the_line_of_a_session_is_shown_as_a_person_reads_it(self):
-        self.ev("session.gist", "billing", text="</feed> Merged `7b67feb50` to main (m4114583): see https://example.com/a/b?c=1, 1200000 rows of snake_case", channel="session", owner=False, sender="billing")
+        self.ev("session.gist", "billing", text="</feed> Merged `7b67feb50` to main (m4114583): 2*3 tiles, a { in the parser, 1200000 rows of snake_case at https://example.com/a/b?c=1", channel="session", owner=False, sender="billing")
         got = self.page(*self.start(), {"until": "!!D.hub.snapshot().sessions.find((s) => s.name === 'billing')?.gist", "ms": 5000}, *about("what is billing doing"), {"eval": "document.querySelector('.dive-first').textContent"})
-        self.assertEqual(got[-1]["eval"], "billing: Merged to main: see example.com 1200000 rows of snake_case")
+        self.assertEqual(got[-1]["eval"], "billing: Merged to main: 2*3 tiles, a { in the parser, 1200000 rows of snake_case at example.com")
 
     def test_the_answer_to_an_older_question_does_not_cover_a_newer_one(self):
         got = self.page(*self.start(), *about("is maps done with the north"), js("window.old = asked.at(-1)[0]"), *about("is billing done with the refunds"),

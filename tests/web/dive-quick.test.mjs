@@ -80,7 +80,9 @@ test("it and more are about the session last spoken of, and about nothing when t
 test("find with a task after it is not a search for all those words", () => {
   const quick = make("en"), here = world("en");
   for (const text of ["Find the session that mended the relay and open it", "Find who did the tiles", "Search for billing and open it"]) assert.equal(quick.read(text, here), null, text);
-  assert.equal(quick.read("Find everything about tiles", here).do, "find");
+  for (const text of ["Find everything about tiles", "Find open questions", "Find the release note", "Search for the maps that"]) assert.equal(quick.read(text, here)?.do, "find", text);
+  for (const [lang, text] of [["de", "Suche die Rechnung"], ["fr", "Cherche la facture"], ["es", "Busca la factura"]]) assert.equal(make(lang).read(text, { places: [], controls: [] })?.do, "find", text);
+  for (const text of ["Who broke maps yesterday", "Who is maps waiting for"]) assert.equal(quick.foreign(text, here.places), false, text);
   assert.equal(quick.about("Which session mended the relay?", here.places), "");
 });
 test("a question of other words that names one session goes with its data; a request for it does not", () => {

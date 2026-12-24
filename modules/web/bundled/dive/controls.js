@@ -127,12 +127,30 @@ export const theirs = () => [...document.querySelectorAll(PRESS)].filter((n) => 
 
 // the press as a step of the runner; want — true or false for a switch, null — a plain press. `refused` — what it does is not
 // for the voice
+// the only control of this caption; one of several ("Copy" under every message) is not known again once it is gone
+export function alone(id) {
+  const c = controls().find((x) => x.id === id);
+  const all = c && [...document.querySelectorAll(PRESS)].filter((n) => usable(n) && namesOf(n)[0]?.toLowerCase() === c.title.toLowerCase());
+  return c && (c.item || all.length === 1) ? { node: c.node, item: c.item } : null;
+}
 // again() finds the same control when the page has drawn it anew meanwhile
 export function press(c, want, words, again = () => null) {
-  const from = location.hash, was = stateOf(c), before = c.node.matches("select") ? c.node.value : null;
-  // one of a choice (tabs, "Brief | Detailed"): the one chosen before it, to go back to
-  const mark = !c.item && ["aria-pressed", "aria-selected", "aria-checked"].find((a) => c.node.hasAttribute(a));
-  const other = (mark && [...c.node.parentElement.children].find((n) => n !== c.node && n.matches(PRESS) && n.getAttribute(mark) === "true")) || null;
+  const from = location.hash;
+  let was, before, other;
+  function read() {
+    was = stateOf(c); before = c.node.matches("select") ? c.node.value : null;
+    // one of a choice (tabs, "Brief | Detailed"): the one chosen before it, to go back to
+    const mark = !c.item && ["aria-pressed", "aria-selected", "aria-checked"].find((a) => c.node.hasAttribute(a));
+    other = (mark && [...c.node.parentElement.children].find((n) => n !== c.node && n.matches(PRESS) && n.getAttribute(mark) === "true")) || null;
+  }
+  function here() {
+    if (c.node.isConnected) return true;
+    const now = again();
+    if (!now) return false;
+    Object.assign(c, now); read();
+    return true;
+  }
+  read();
   let ran = false, at = from;
   const act = () => {
     guard.words = words;
@@ -143,7 +161,7 @@ export function press(c, want, words, again = () => null) {
       else c.node.click();
     });
   };
-  const step = { id: "press", name: c.title, target: () => (c.node.getClientRects().length ? c.node : null), guard: () => c.node.isConnected || !!Object.assign(c, again() || {}).node.isConnected,
+  const step = { id: "press", name: c.title, target: () => (c.node.getClientRects().length ? c.node : null), guard: here,
     async run() {
       if (typeof want !== "boolean" || was === null || want !== was) act();
       ran = true;

@@ -220,6 +220,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     return got && { ...got, key: [got.do, got.id || "", got.want ?? "", got.do === "find" ? plain(text) : ""].join(" ") };
   }
   function obeyed(got, text) {
+    held = null;
     if (got.do === "ask" || got.do === "more") return tellAbout(got.id, text, got.do === "more");
     if (got.do === "info") { question = null; thaw(); return say({ line: got.id.split("+").map(fact).join(" "), long: true, from: { live: ahead } }); }
     if (got.do === "which") return choose(got.ids, (id) => obeyed({ do: "open", id }, text));
@@ -324,6 +325,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     if (!was) return;
     drop(n);
     if (was.head) return draw();   // the session's own line stands
+    if (held) return late();   // nothing of the newer phrase, but there is an answer to the one before
     if (n !== no) return;   // something newer was said since: the page is about that now
     heard = "";
     const st = runner.state();
@@ -353,7 +355,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   // a call that touches the page → what came of it, for the model
   async function act(a, tool, args) {
     if (tool === "look") return after();
-    forget(a.no - 1);   // the page is about this phrase now
+    held = null; forget(a.no - 1);   // the page is about this phrase now
     if (tool === "note" || tool === "collect") {
       // a list is begun by the word "remark" itself (shots.js): talk nearby does not begin one
       const mine = (tool === "collect" || attached.some((x) => x.notes?.())) && attached.map((part) => part.plan?.([[tool, args.id || "", args.from || ""]], a.text)).find(Boolean);
@@ -403,7 +405,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     // asked once more with all that can be read of the session, under the same number: the finished text still finds it
     if (kind === "clarify" && !code) {
       // no answer in all that is known of the session: its own line stands, or the phrase was heard wrong
-      if (a.full) { asked.delete(a.no); a.ahead = false; return a.head ? draw() : done({ say: "clarify" }, a.text); }
+      if (a.full && a.ahead) { a.answer = { text }; return; }   // the finished text may say something else
+      if (a.full) { asked.delete(a.no); return a.head ? draw() : held ? late() : done({ say: "clarify" }, a.text); }
       a.full = true;
       a.said = ""; a.at = Date.now();
       return pass(a);
@@ -504,7 +507,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       } };
   }
   function undo() {
-    question = null; forget();
+    question = null; held = null; forget();
     if (runner.busy()) runner.stop();
     const r = runner.undo();
     say({ line: r ? undone(t, r) : t("web.dive.nothing") });
@@ -572,7 +575,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     clearTimeout(leaving);
     if (!on) {
       runner.stop(); runner.rest(); clearTimeout(idle); clearTimeout(silent);
-      forget(); before = []; question = null; note = null; heard = ""; talking = false; doubt = ""; begun = []; draft = null; closed = no;
+      forget(); held = null; before = []; question = null; note = null; heard = ""; talking = false; doubt = ""; begun = []; draft = null; closed = no;
       mic.stop();
       for (const p of attached) p.off?.();
       down();
