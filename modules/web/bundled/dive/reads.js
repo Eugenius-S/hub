@@ -23,7 +23,7 @@ async function get(url) {
   if (!r.ok) throw new Error(String(r.status));
   return r.json();
 }
-const stateOf = (s) => ({ waiting: "waits for the person", working: "works on it now", idle: "at rest, its last turn is over", asleep: "asleep, its last turn is over" })[s.status] || s.status;
+const stateOf = (s) => ({ waiting: "waits for the person", working: "works on it now", idle: "its turn is over, nothing runs in it now (the work itself may be unfinished)", asleep: "asleep since its last turn (the work itself may be unfinished)" })[s.status] || s.status;
 const asked = (p) => (p.input?.questions || []).map((q) => cut([q.question, (q.options || []).map((o) => o.label).join(" / ")].filter(Boolean).join(" — "), ROW));
 const gist = (s) => s.gist?.text || s.out_head || "";
 
@@ -45,6 +45,25 @@ async function session({ id }) {
     "the end of the feed, the oldest first": feed ? said.filter((i) => i !== last).slice(-ROWS).map(row) : "could not be read" });
 }
 
+// the same from the snapshot alone, at once and short: it goes with the question itself
+export function brief(id) {
+  const s = live().find((x) => x.name === id);
+  return s && compact({ id, state: stateOf(s), since: ago(s.since), "its question to the person": (s.pending || []).flatMap(asked), "waits for": cut(s.waiting?.text, 250),
+    "runs in the background": (s.background || []).slice(0, 4).map((b) => cut(b.title, 100)), "its executors at work": s.executors_live || 0,
+    "doing now": s.status === "working" ? cut(s.recap?.text, 250) : "", "in short": s.gist && `${ago(s.gist.ts)}: ${cut(gist(s), 300)}`,
+    "for the person who comes back": s.away && `${ago(s.away.ts)}: ${cut(s.away.text, 600)}`, "its last message begins": cut(s.out_head, 300), "what it is": gist(s) ? "" : cut(s.about, 200) });
+}
+// its line for the plate, in its own words: { kind, text, ts }; null — it has said nothing yet
+export function headline(id) {
+  const s = live().find((x) => x.name === id), one = (kind, text, ts) => (text ? { kind, text: cut(text, 220), ts } : null);
+  return s && (one("waits", (s.pending || []).flatMap(asked)[0], s.since) || (s.status === "working" && one("works", s.recap?.text, s.recap?.ts)) || one(s.status === "working" ? "works" : "rests", gist(s), s.gist?.ts || s.out_head_ts));
+}
+const byState = (state) => live().filter((s) => s.status === state).sort((a, b) => (b.last_out || 0) - (a.last_out || 0)).map((s) => s.name);
+const heard = () => live().filter((s) => (s.gist?.ts || 0) > Date.now() / 1000 - 3600 && s.gist.text).sort((a, b) => (b.role === "agent") - (a.role === "agent") || b.gist.ts - a.gist.ts)
+  .map((s) => ({ id: s.name, text: cut(s.gist.text, 90).replace(/([^.!?\u2026])$/, "$1.") }));
+export const known = { news: heard, working: () => byState("working"), waiting: () => byState("waiting"),
+  limits: () => windows().map(([id, n, w]) => ({ id, window: n, left: 100 - Math.round(w.used * 100) })) };
+
 const tasksOf = (id) => (S.snap?.delegations || []).filter((d) => d.session === id);
 const task = (d) => `${d.state}, ${ago(d.since)}: ${cut(d.words || d.context, 200)}`;
 
@@ -60,18 +79,21 @@ function sessions({ words, state, minutes }) {
   return [`${all.length} in all${all.length > FOUND ? `, the first ${FOUND}` : ""}:`, ...all.slice(0, FOUND).map(line)].join("\n");
 }
 
+function windows() {
+  const engines = limitEngines(), all = engines.length ? engines.map((e) => [e.id, e.limits]) : [[S.snap?.limits?.engine || "claude", S.snap?.limits]];
+  return all.flatMap(([id, lim]) => Object.entries(lim?.windows || {}).filter(([, w]) => typeof w.used === "number").map(([n, w]) => [id, n, w]));
+}
 const HUB = {
   cards: () => live().flatMap((s) => (s.pending || []).map((p) => `${p.qid || p.id} | ${s.name} | ${asked(p)[0] || cut(p.tool, 60)}`)),
   tasks: () => (S.snap?.delegations || []).slice(-30).reverse().map((d) => `${d.session} | ${task(d)}`),
   schedule: ({ id }) => (S.snap?.schedule || []).filter((j) => !["removed", "done"].includes(j.state) && (!id || j.session === id)).slice(0, 40)
     .map((j) => `${j.session} | ${j.when || j.kind} | ${j.state}${j.last_run ? `, last ran ${ago(j.last_run)}` : ""} | ${cut(j.prompt || j.command, 140)}`),
   limits() {
-    const engines = limitEngines(), all = engines.length ? engines.map((e) => [e.id, e.limits]) : [[S.snap?.limits?.engine || "claude", S.snap?.limits]];
     const long = (n) => ({ five_hour: "5 hours", seven_day: "a week" })[n] || n.replace(/^codex_10080m$/, "a week").replaceAll("_", " ");
-    return all.flatMap(([id, lim]) => Object.entries(lim?.windows || {}).filter(([, w]) => typeof w.used === "number").map(([n, w]) => {
+    return windows().map(([id, n, w]) => {
       const used = Math.round(w.used * 100);
       return `${id}, the window of ${long(n)}: used ${used}%, left ${100 - used}%${w.resets ? `, starts anew ${new Date(w.resets * 1000).toLocaleString()}` : ""}`;
-    }));
+    });
   },
   now: () => [["Works now", sessions({ state: "working" })], ["Waits for the person", sessions({ state: "waiting" })], ["Said something within the last hour", sessions({ minutes: 60 })]].map(([k, v]) => `${k}: ${v}`),
 };

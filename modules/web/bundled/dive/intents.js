@@ -48,7 +48,7 @@ export function places() {
   // three days in one state: a session asleep, not one the person works with now. One that waits for them or works is not asleep
   const old = Date.now() / 1000 - 3 * 86_400, awake = (s) => s.role === "agent" || s.name === S.cur?.name || ["waiting", "working"].includes(s.status);
   const asleep = new Set(live().filter((s) => !awake(s) && s.since && s.since < old).map((s) => s.name));
-  for (const p of out) p.idle = asleep.has(p.id);
+  for (const p of out) { p.idle = asleep.has(p.id); p.session = true; }
   for (const id of Object.keys(PAGES)) put(id, t(`web.dive.${id.replace("-", "_")}`));
   for (const x of sectionNames()) put(`set-${x.id}`, x.title, `${t("web.dive.to_settings")} ${x.title}`);
   for (const v of views()) put(v.id, v.title);
@@ -74,7 +74,6 @@ const oneOf = {
     return say("clarify");
   },
   back() { const step = acts.close() || acts.back(); return step ? { steps: [step] } : say("nothing"); },
-  waiting() { const names = waiting(); return names.length ? { answer: "waiting", names } : say("nobody"); },
   draft(id, words, focus) {
     if (id === "?" || !has(id)) return { whom: words, names: [...new Set([focus, S.cur?.name, ...live().map((s) => s.name)])].filter((n) => has(n) && fieldFree(n)).slice(0, 3) };
     if (!fieldFree(id)) return say("field_busy", { name: id });
@@ -95,7 +94,6 @@ const plainOne = {
   theirs: (got) => ({ ...say("press_only"), aim: theirs().find((c) => c.id === got.id)?.node }),
   next: () => { const name = beside(1); return name ? { steps: [acts.open(name)], about: name } : say("nothing"); },
   prev: () => { const name = beside(-1); return name ? { steps: [acts.open(name)], about: name } : say("nothing"); },
-  waiting: () => oneOf.waiting(),
   find: (got, text) => ({ steps: [acts.find(ending(got.after ? without(text, got.after) : text, got.words))] }),
 };
 export const obey = (got, text, state) => (["down", "up", "end", "top"].includes(got.do) ? { steps: [acts.scroll(got.do)] } : plainOne[got.do](got, text, state));

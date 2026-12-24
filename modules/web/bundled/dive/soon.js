@@ -48,6 +48,9 @@ export function createSoon({ quiet, read, act, ask, drop, same = (a, b) => a ===
     },
     // the finished text → what was done ahead by its live words: { done, sent }, each null when there is none
     final(text) {
+      // two phrases said close together come as one finished text: both are done already
+      const run = [...past, now], from = run.findIndex((_, i) => i < run.length - 1 && run.slice(i).every((x) => x.done) && same(run.slice(i).map((x) => x.done.text).join(" "), text));
+      if (from >= 0) { clearTimeout(timer); timer = 0; past = []; now = fresh(); return { done: { ...run.at(-1).done, text }, sent: null }; }
       const all = [...past, now], at = all.findIndex((x) => [x.done?.text, x.sent?.text].some((y) => y && same(y, text)));
       const was = at < 0 ? all[0] : all[at], over = at < 0 ? [] : all.slice(0, at);
       forget(over);

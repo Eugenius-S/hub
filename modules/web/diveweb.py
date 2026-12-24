@@ -6,7 +6,8 @@
   {why: code} when it cannot;
 - GET /api/dive/events?run=&after=N — past event N (waits up to 25 s): what was heard, what the small model wants done on
   the page {k: "call", no, id, tool, args}, how it ended {k: "answer", no, text};
-- POST /api/dive/ask {run, no, text, ctx} — a phrase to the small model;
+- POST /api/dive/ask {run, no, text, ctx, kind?} — a phrase to the small model; kind "answer" — a question about one session
+  with its data in ctx: one round, no tools, the words come as they are written {k: "part", no, text};
 - POST /api/dive/tool {run, id, text, ok} — what came of a call. The page read it from the hub's own pages, masked
   already; it leaves for OpenAI, so the mask of keys goes over it once more;
 - POST /api/dive/drop {run, no} — nobody waits for the answer about this phrase any more;
@@ -74,7 +75,7 @@ def _ask(ears, run, body):
     if not isinstance(text, str) or not 0 < len(text) <= TEXT_MAX or not isinstance(no, int) or isinstance(no, bool):
         return 400, {"error": "no and text"}
     try:
-        return (200, {"ok": True}) if ears.ask(run, no, text, body.get("ctx")) else (409, {"error": "over", "why": "over"})
+        return (200, {"ok": True}) if ears.ask(run, no, text, redact.mask_data(body.get("ctx")), body.get("kind") == "answer") else (409, {"error": "over", "why": "over"})
     except ears.Failure as e:
         return 409, {"error": e.code, "why": e.code}
 

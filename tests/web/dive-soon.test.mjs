@@ -41,3 +41,10 @@ test("a mark at the end of the live words is no reason to ask the model again", 
   soon.live("tell maps."); await wait(450);
   assert.deepEqual(log, ["? tell maps"]);
 });
+test("two phrases that come back as one finished text are both done already", async () => {
+  const { soon, log } = make();
+  soon.live("next one"); await wait(150);
+  soon.next(); soon.live("next two"); await wait(150);
+  assert.equal(soon.final("Next one next two.".toLowerCase().replace(".", "")).done.key, "next two");
+  assert.deepEqual(log, ["next one", "next two"]);
+});

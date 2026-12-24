@@ -14,7 +14,7 @@ for (const at of ["../data/dive-phrases.json", "../../embed/icons8/tests/dive-ph
   Object.assign(cases, got.cases); Object.assign(talk, got.talk); Object.assign(names, got.names); Object.assign(controls, got.controls);
 }
 const world = (lang) => { const b = book(lang), s = b["web.dive.to_settings"], plugins = b["web.settings.tab.plugins"];
-  return { places: [...names[lang].map((n) => ({ id: n, names: [n] })), { id: "to-settings", names: [s] }, { id: "to-schedule", names: [b["web.dive.to_schedule"]] }, { id: "set-plugins", names: [plugins, `${s} ${plugins}`] }], controls: controls[lang] }; };
+  return { places: [...names[lang].map((n) => ({ id: n, names: [n], session: true })), { id: "to-settings", names: [s] }, { id: "to-schedule", names: [b["web.dive.to_schedule"]] }, { id: "set-plugins", names: [plugins, `${s} ${plugins}`] }], controls: controls[lang] }; };
 const told = (got) => (got ? [got.do, got.id || got.ids?.join() || ""].join(" ").trim() : "");
 
 for (const lang of Object.keys(cases)) {

@@ -19,7 +19,7 @@ async function offer(pc) {
   return pc.localDescription.sdp;
 }
 
-// on: { speech(start), live(text), final(text), call({no, id, tool, args}), answer({no, text}), over(why), names() — what the recognizer should know, level?(rms) }
+// on: { speech(start), live(text), final(text), call({no, id, tool, args}), part({no, text}), answer({no, text}), over(why), names() — what the recognizer should know, level?(rms) }
 export function createEars(on) {
   // the conversation on the air. Each start has its own, so what answers late finds its own closed, never a newer one: the
   // microphone given after "off" is let go, two starts in a row leave one
@@ -85,6 +85,7 @@ export function createEars(on) {
         if (e.k === "live") on.live(e.text);
         else if (e.k === "final") on.final(e.text);
         else if (e.k === "call") on.call(e);
+        else if (e.k === "part") on.part?.(e);
         else if (e.k === "answer") on.answer(e);
       }
       if (c.gone) return;
@@ -126,7 +127,7 @@ export function createEars(on) {
     },
     quiet: () => (now?.sound?.state === "running" ? performance.now() - sounded : 0),   // ms the person has been silent
     until: () => until,   // the sound up to this moment has been looked through
-    ask: (no, text, ctx) => post("/api/dive/ask", { run: now?.run || "", no, text, ctx }),
+    ask: (no, text, ctx, kind) => post("/api/dive/ask", { run: now?.run || "", no, text, ctx, kind }),
     // what came of a call of the model; nobody waits for the answer about a phrase any more
     tell: (id, text, ok) => { if (now?.run) post("/api/dive/tool", { run: now.run, id, text, ok }); },
     drop: (no) => { if (now?.run) post("/api/dive/drop", { run: now.run, no }); },

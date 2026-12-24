@@ -15,10 +15,18 @@ const EN = {
   top: "top|beginning+scroll|go|to|the|very",
   next: "next+open|show|go|to|the|session|one|chat",
   prev: "previous session|previous one|previous chat+open|show|go|to|the",
-  waiting: "who is waiting|who s waiting|what is waiting|what s waiting|who needs me+for|me|now",
 };
+// what the page knows by itself and says at once; two of them may stand in one phrase: "who is working and who waits for me"
+const EN_INFO = {
+  working: "who is working|who s working|who works|who is busy|what is running+now|right|at|the|moment|currently",
+  waiting: "who is waiting|who s waiting|who waits|what is waiting|what s waiting|who needs me+for|me|now",
+  news: "what is new|what s new|any news|what happened|what has happened+in|the|last|past|hour|today|now|for|over|within|here|on|hub",
+  limits: "limit|limits+how much|how many|what|is|s|are|left|of|the|my|our|do|i|we|have|week|weekly|remaining",
+};
+// questions about one session, * is its name
+const EN_ASK = "what is * doing|what s * doing|what does * do|what is * working on|what s * working on|what is * up to|what about *|what s up with *|what s with *|how is *|how s * doing|how is * doing|status of *|what is the status of *|has * finished|is * done|did * finish|is * working|why has * stopped|why did * stop|why is * waiting|what is * waiting for|where did we leave off with *|what did * say|what has * done";
 const EN_WORDS = { open: "open|show|show me|go to|switch to|take me to", press: "press|click|choose|select|turn on|turn off|enable|disable|expand|collapse|switch to|set", off: "turn off|disable|collapse",
-  on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", hey: "hub|hey hub|okay hub", it: "it|him|her|that one|this one" };
+  on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", tell: "tell|ask|let|write to|say to|remind|remark|note", what: "what|why|who|when|how|where|which|has|is|did|does", more: "more details|details|more|tell me more|in detail", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", hey: "hub|hey hub|okay hub", it: "it|he|she|him|her|that one|this one" };
 
 const FAINT = 0.45;   // a name alike enough to ask about, too little to open
 const SOLE = 0.55;    // alike enough to open, when no other name is anywhere near; "show me the details" is 0.53 of "tiles"
@@ -48,6 +56,28 @@ export function createQuick(t, sounds) {
       if (f && f !== text) text = cut(text, f); else if (g && !verbOnly(left)) text = left; else return text;
     }
   }
+  const facts = Object.fromEntries(Object.entries(EN_INFO).map(([k, en]) => { const both = [en, t(`web.dive.say_go_${k}`)].map((x) => x.split("+").map((y) => y.split("|").map(plain).filter(Boolean)));
+    return [k, both.map(([core, more = []]) => [core.sort((a, b) => b.length - a.length), more])]; }));
+  function infoOf(text) {
+    let left = text; const what = [], extra = ["and", ...plain(t("web.dive.say_and")).split(" ")];
+    for (const [k, both] of Object.entries(facts)) for (const [core, more] of both) {
+      const c = core.find((x) => ` ${left} `.includes(` ${x} `));
+      if (c && !what.includes(k)) { what.push(k); left = without(left, [c]); extra.push(...more); }
+    }
+    return what.length && !without(left, extra.sort((a, b) => b.length - a.length)) ? what : null;
+  }
+  const asks = `${EN_ASK}|${t("web.dive.say_ask")}`.split("|").filter((x) => x.includes("*")).map((x) => x.split("*").map(plain)).sort((a, b) => b.join("").length - a.join("").length);
+  // the session a plain question is about; its words are all known and its name is near enough
+  function asked(text, items, focus) {
+    for (const [before, after] of asks) {
+      if ((before && !text.startsWith(before + " ")) || (after && !text.endsWith(" " + after)) || before.length + after.length + 1 >= text.length) continue;
+      const rest = text.slice(before.length, text.length - after.length).trim();
+      if (focus && words.it.includes(rest)) return { id: focus, score: 1 };
+      const got = named(rest, items);
+      if (got?.id && got.score >= 0.7) return got;
+    }
+    return null;
+  }
   const bagOf = (text) => Object.keys(bags).find((k) => bags[k].some(([core, more]) => core.some((c) => ` ${text} `.includes(` ${c} `)
     && !without(without(without(text, [c]), more), core))));
   function named(rest, items, choose = (text) => sounds.pick(text, items)) {
@@ -68,6 +98,11 @@ export function createQuick(t, sounds) {
       if (!p) return null;
       const bag = bagOf(p);
       if (bag) return { do: bag, sure: true };
+      const what = infoOf(p);
+      if (what) return { do: "info", id: what.join("+"), sure: true };
+      const sessions = world.places.filter((x) => x.session), about = asked(p, sessions, world.focus);
+      if (about) return { do: "ask", id: about.id, sure: true };   // it only shows a line: a name that goes on corrects it
+      if (world.focus && words.more.includes(p)) return { do: "more", id: world.focus, sure: true };
       const find = head(p, words.find);
       if (find) {
         let rest = cut(p, find);
@@ -88,6 +123,21 @@ export function createQuick(t, sounds) {
       if (got?.id && !(hit?.score > got.score)) return { do: "open", id: got.id, longer: got.longer, sure: got.score >= 0.85 };
       if (hit && (press || hit.score >= 0.85)) return { do: "press", id: hit.id, want: head(p, words.off) ? false : head(p, words.on) ? true : null, sure: hit.score >= 0.85 };
       return got?.ids ? { do: "which", ids: got.ids, wait: true } : null;
+    },
+    // the beginning of a plain question whose name has not been said yet: nothing to ask about so far
+    begun: (text) => { const p = polite(plain(text), words.hey); return asks.some(([before]) => before === p); },
+    // a question of other words that names one session and asks to do nothing: its data goes with the first request
+    about(text, items) {
+      const p = polite(plain(text), words.hey), has = (list) => list.some((w) => ` ${p} `.includes(` ${w} `));
+      if (!has(words.what) || has(words.tell) || has(words.open) || has(words.find) || has(words.press)) return "";
+      const all = p.split(" "), out = new Map();
+      for (let i = 0; i < all.length; i++) for (const n of [1, 2, 3]) {
+        const part = all.slice(i, i + n);
+        if (part.length < n || part.join("").length < 4 || words.what.includes(part[0])) continue;
+        const [first, next] = sounds.rank(part.join(" "), items);
+        if (first?.score >= 0.85 && first.score - (next?.score || 0) >= 0.05) out.set(first.id, 1);
+      }
+      return out.size === 1 ? [...out.keys()][0] : "";
     },
     // nothing was near enough and the model has not understood either: the nearest names, to ask about
     guess(text, items, most = 2) {

@@ -44,7 +44,7 @@ export function createLoop({ reads, act, reply, end, busy = () => {}, clock = ()
   return {
     async call(a, { id, tool, args = {} }) {
       if (!a || a.dropped) return reply(id, DROPPED, false);
-      a.at = clock();
+      a.at = clock(); a.said = "";
       let got;
       if (READING.has(tool)) got = await read(a, tool, args);
       else {
@@ -57,8 +57,15 @@ export function createLoop({ reads, act, reply, end, busy = () => {}, clock = ()
     },
     answer(a, got) {
       if (!a || a.dropped) return;
-      if (a.ahead) { a.answer = got; return; }   // the finished text has not come yet
+      // the finished text has not come yet: what would touch the page waits for it, an answer to a question does not
+      if (a.ahead && !(a.then === "answer" && meant(got.text) === "answer")) { a.answer = got; return; }
       end(a, got);
+    },
+    // the answer as it is being written. Its first letters may still be one of the marks
+    part(a, piece) {
+      if (!a || a.dropped || a.then !== "answer") return;
+      a.at = clock(); a.said = (a.said || "") + piece;
+      if (a.said.trim().length > 2) busy(a, a.said.trim());
     },
     // the finished text is the very words it was asked about
     sure(a) {
