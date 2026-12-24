@@ -20,7 +20,7 @@ import { createLoop, meant } from "./loop.js";
 import { createPhrases, plain, without } from "./phrases.js";
 import { createRunner } from "./plan.js";
 import { createQuick } from "./quick.js";
-import { brief, headline, known, reads } from "./reads.js";
+import { headline, known, reads } from "./reads.js";
 import { attachSend } from "./send.js";
 import { attach as remarks } from "./shots.js";
 import { createSoon } from "./soon.js";
@@ -244,7 +244,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     }
     if (words.stops(text)) return stop();
     if (before.done) {
-      if (plain(before.done.text) === plain(text) || request(text)?.key === before.done.key) { if (note?.from) note.from.live = false; return; }   // done already, by the live words
+      if (same(before.done.text, text) || request(text)?.key === before.done.key) { if (note?.from) note.from.live = false; return; }   // done already, by the live words
       if (note?.from?.live) { note = null; forget(); }
       if (before.done.no && runner.state().no === before.done.no) { if (runner.busy()) runner.stop(); runner.undo(); }   // it was the beginning of something else
     }
@@ -288,7 +288,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   // the phrase to the model: with the data of one session, or with the names of the page and the tools
   function pass(a) {
     const sent = (r) => { if (r?.error) lost(a.no, r.data?.why || "failed"); };
-    if (a.id) return void Promise.resolve(a.details || a.full ? reads.session({ id: a.id }) : brief(a.id)).then((data) => mic.ask(a.no, a.text, { data, shown: a.head?.text || "", details: !!a.details }, "answer")).then(sent);
+    if (a.id) return void Promise.resolve(a.details || a.full ? reads.session({ id: a.id }) : reads.soon({ id: a.id })).then((data) => asked.get(a.no) === a && mic.ask(a.no, a.text, { data, shown: a.head?.text || "", details: !!a.details }, "answer")).then(sent);
     mic.ask(a.no, a.text, context(t, { focus: recent(), before, near: quick.near(a.text, places()), notes: attached.some((x) => x.notes?.()) }, a.text)).then(sent);
   }
   const foreign = (text) => quick.foreign(text, places(), recent());

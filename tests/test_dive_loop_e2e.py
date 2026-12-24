@@ -20,6 +20,11 @@ def calls(*all_, n=1):
     return [js(f"calls({', '.join(json.dumps(c) for c in all_)})"), {"until": f"window.ended === {n}", "ms": 9000}]
 
 
+def about(text):
+    """A question about one session: it leaves for the model once the end of the feed has been read to go with it."""
+    return [js(f"(window.n0 = asked.length, phrase({json.dumps(text)}))"), {"until": "asked.length === n0 + 1", "ms": 3000}]
+
+
 @cut.needs("listen")
 @unittest.skipUnless(D.E.READY, "Google Chrome and node are needed")
 class Loop(D.Dive):
@@ -33,7 +38,7 @@ class Loop(D.Dive):
         return [*self.at(name), DO, {"until": "!!D.hub.snapshot().sessions.find((s) => s.name === 'maps')?.gist", "ms": 5000}]   # the first frame of the page is a thin one
 
     def test_a_question_is_read_and_answered_and_nothing_is_touched(self):
-        got = self.page(*self.start(), js("phrase('is maps done with the north')"),
+        got = self.page(*self.start(), *about("is maps done with the north"),
                         *calls(["session", {"id": "maps", "then": "answer"}], ["open", {"id": "billing"}], ["draft", {"id": "maps", "from": "what"}], ["press", {"id": "c1"}]),
                         {"eval": "told"}, {"eval": LINE}, js("answer('maps cuts the tiles of the south.')"), {"sleep": 300},
                         {"eval": f"[{LINE}, {PLACE}]"},
@@ -51,7 +56,7 @@ class Loop(D.Dive):
         self.assertTrue(got[-1]["until"])
 
     def test_a_hand_on_the_page_does_not_lose_a_question(self):
-        got = self.page(*self.start(), js("phrase('is maps done with the north')"), {"mclick": "#main .feed"}, js("document.querySelector('#main .feed').dispatchEvent(new WheelEvent('wheel', { bubbles: true }))"),
+        got = self.page(*self.start(), *about("is maps done with the north"), {"mclick": "#main .feed"}, js("document.querySelector('#main .feed').dispatchEvent(new WheelEvent('wheel', { bubbles: true }))"),
                         *calls(["session", {"id": "maps", "then": "answer"}]), js("answer('maps cuts the tiles.')"), {"sleep": 300}, {"eval": LINE})
         self.assertEqual(got[-1]["eval"], "maps cuts the tiles.|More details")
 
@@ -75,18 +80,18 @@ class Loop(D.Dive):
         self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), (list, str))], [[["These words are not in the phrase"[:32]] * 2, "#/s/design"], "#/s/maps"])
 
     def test_more_details_are_asked_for_by_a_press(self):
-        got = self.page(*self.start(), js("phrase('is maps done with the north')"), *calls(["session", {"id": "maps", "then": "answer"}]), js("answer('maps cuts the tiles.')"), {"sleep": 300},
+        got = self.page(*self.start(), *about("is maps done with the north"), *calls(["session", {"id": "maps", "then": "answer"}]), js("answer('maps cuts the tiles.')"), {"sleep": 300},
                         {"mclick": ".dive-press"}, {"sleep": 200}, {"eval": "asked.map((x) => x[1])"}, js("answer('maps cuts the tiles, the north first.')"), {"sleep": 200}, {"eval": LINE})
         self.assertEqual(got[-4]["eval"], ["is maps done with the north"] * 2)
         self.assertEqual(got[-1]["eval"], "maps cuts the tiles, the north first.|")
 
     def test_a_plain_question_is_answered_at_once_and_the_model_adds_to_it(self):
         ago = "document.querySelector('.dive-more').textContent"
-        got = self.page(*self.start(), js("phrase('what is maps doing')"), {"eval": LINE}, {"eval": "[asked.length, D.on]"},
+        got = self.page(*self.start(), *about("what is maps doing"), {"eval": LINE}, {"eval": "[asked.length, D.on]"},
                         js("(D.hear.part({ no: asked.at(-1)[0], text: 'The north' }), D.hear.part({ no: asked.at(-1)[0], text: ' is done.' }))"), {"eval": "document.querySelector('.dive-first').textContent"},
                         js("answer('The north is done.')"), {"sleep": 100}, {"eval": f"[{LINE}, {PLACE}, {ago}]"},
                         # nothing to add: the line stays as it was
-                        js("phrase('what about maps')"), js("answer('.')"), {"sleep": 200}, {"eval": LINE})
+                        *about("what about maps"), js("answer('.')"), {"sleep": 200}, {"eval": LINE})
         said = [g["eval"] for g in got if isinstance(g.get("eval"), str) or isinstance(g.get("eval"), list) and len(g["eval"]) == 3]
         self.assertIn("maps is at work: Cuts the tiles of the south|", said[0])
         self.assertEqual(said[1], "maps is at work: Cuts the tiles of the south. The north is done.")
@@ -137,7 +142,7 @@ class Loop(D.Dive):
         self.assertFalse(got[-1]["eval"][1], got[-1]["eval"])
 
     def test_the_answer_to_an_older_question_does_not_cover_a_newer_one(self):
-        got = self.page(*self.start(), js("phrase('is maps done with the north')"), js("window.old = asked.at(-1)[0]"), js("phrase('is billing done with the refunds')"),
+        got = self.page(*self.start(), *about("is maps done with the north"), js("window.old = asked.at(-1)[0]"), *about("is billing done with the refunds"),
                         js("answer('billing has two left.')"), js("D.hear.answer({ no: old, text: 'maps is not done.' })"), {"sleep": 200}, {"eval": LINE})
         self.assertEqual(got[-1]["eval"], "billing has two left.|More details")
 
@@ -147,7 +152,7 @@ class Loop(D.Dive):
         self.assertEqual(got[-1]["eval"], ["#/settings/theme", 1])
 
     def test_a_question_is_not_lost_to_talk_nearby(self):
-        got = self.page(*self.start(), js("phrase('is maps done with the north')"), js("window.old = asked.at(-1)[0]"), js("phrase('yes yes send it to him')"),
+        got = self.page(*self.start(), *about("is maps done with the north"), js("window.old = asked.at(-1)[0]"), js("phrase('yes yes send it to him')"),
                         js("D.hear.answer({ no: old, text: '?' })"), {"sleep": 500}, {"eval": "asked.map((x) => x[1])"})
         self.assertEqual(got[-1]["eval"], ["is maps done with the north", "yes yes send it to him", "is maps done with the north"])
 
@@ -172,7 +177,7 @@ class Loop(D.Dive):
 
     def test_a_field_is_filled_in_but_never_the_one_of_a_message(self):
         find = """(() => { const f = JSON.parse(told.at(-1)[1]).fields; window.names = Object.values(f); const id = Object.keys(f).find((k) => /find a session/i.test(f[k])); return calls(['type', { id, text: 'bill' }]); })()"""
-        got = self.page(*self.start(), js("phrase('which session was about the refunds')"), *calls(["look", {}]), js(find), {"until": "window.ended === 2", "ms": 6000},
+        got = self.page(*self.start(), js("phrase('I need the session of the refunds')"), *calls(["look", {}]), js(find), {"until": "window.ended === 2", "ms": 6000},
                         {"eval": "[document.getElementById('filter').value, document.getElementById('msg').value, told.at(-1)[2], names]"})
         self.assertEqual(got[-1]["eval"][:3], ["bill", "", True], got[-1]["eval"][3])
         self.assertEqual([n for n in got[-1]["eval"][3] if "essage" in n], [])

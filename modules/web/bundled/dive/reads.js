@@ -10,6 +10,7 @@ import { plain } from "./phrases.js";
 
 const ROWS = 12, ROW = 400, LAST = 1200;   // rows of a feed's end, characters of a row and of the last message
 let searches = 0;
+const NEAR = 250;       // ms the feed may take to go with the question
 const FOUND = 15, HITS = 12, WAIT = 6000;
 const KINDS = { in: "to it", out: "it said", sys: "note" };
 
@@ -51,13 +52,20 @@ async function session({ id }) {
     "the end of the feed, the oldest first": feed ? said.filter((i) => i !== last).slice(-ROWS).map(row) : "could not be read" });
 }
 
-// the same from the snapshot alone, at once and short: it goes with the question itself
-export function brief(id) {
+// the same from the snapshot alone, at once and short
+function brief(id) {
   const s = live().find((x) => x.name === id);
   return s && compact({ id, state: stateOf(s), since: ago(s.since), "what it needs from the person": awaited(s), "waits for": cut(s.waiting?.text, 250),
     "runs in the background": (s.background || []).slice(0, 4).map((b) => cut(b.title, 100)), "its executors at work": s.executors_live || 0,
     "doing now": s.status === "working" ? cut(s.recap?.text, 250) : "", "in short": s.gist && `${ago(s.gist.ts)}: ${cut(gist(s), 300)}`,
     "for the person who comes back": s.away && `${ago(s.away.ts)}: ${cut(s.away.text, 600)}`, "its last message begins": cut(s.out_head, 300), "what it is": gist(s) ? "" : cut(s.about, 200) });
+}
+// what goes with the question itself: the short one and the end of the feed, unless that one is slow to come
+async function soon({ id }) {
+  const feed = await Promise.race([get(`/api/timeline?session=${encodeURIComponent(id)}`).catch(() => null), new Promise((ok) => setTimeout(ok, NEAR))]);
+  const said = (feed?.items || []).filter((i) => KINDS[i.kind] && i.text), last = said.findLast((i) => i.kind === "out");
+  return compact({ ...brief(id), "its last message begins": last ? "" : cut(live().find((x) => x.name === id)?.out_head, 300), "its last message": last && `${ago(last.ts)}: ${cut(last.text, 800)}`,
+    "just before and after it": said.filter((i) => i !== last).slice(-3).map((i) => row(i).slice(0, 220)) });
 }
 // its line for the plate, in its own words: { kind, text, ts }; null — it has said nothing yet
 export function headline(id) {
@@ -123,4 +131,4 @@ async function search({ id, words }) {
   return [found || (whole ? "Not found." : "Not found in the newer part."), whole ? "" : "The older part has not been searched: do not say that it is not there."].filter(Boolean).join("\n");
 }
 
-export const reads = { session, sessions, hub, search, read: () => screenText() };
+export const reads = { soon, session, sessions, hub, search, read: () => screenText() };
