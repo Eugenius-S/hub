@@ -20,6 +20,8 @@ const EN = {
 const EN_INFO = {
   working: "who is working|who s working|who works|who is busy|what is running+now|right|at|the|moment|currently",
   waiting: "who is waiting|who s waiting|who waits|what is waiting|what s waiting|who needs me+for|me|now",
+  speed: "how fast|how quick|how quickly|what speed+is|does|do|are|it|this|that|all|you|your|the|function|feature|voice|control|hub|work|working|works|answer|react|here|run",
+  can: "what can you do|what do you do|who are you|what are you|what can i say|what can i ask|how do you work+you|for|me|here|else|all|at",
   news: "what is new|what s new|any news+in|the|last|past|hour|today|now|for|over|within|here|on|hub",
   limits: "limit|limits+how much|how many|what|is|s|are|left|of|the|my|our|do|i|we|have|week|weekly|remaining",
 };

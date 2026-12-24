@@ -95,6 +95,8 @@ class Loop(D.Dive):
 
     def test_what_the_page_knows_needs_no_model(self):
         got = self.page(*self.start(), js("phrase('who is working and who is waiting for me')"), {"eval": LINE}, js("phrase('what is new')"), {"eval": LINE},
+                        js("phrase('How fast is this all working?')"), {"until": "document.querySelector('.dive-first').textContent.startsWith('A plain request takes me')", "ms": 1000},
+                        js("phrase('What can you do?')"), {"until": "document.querySelector('.dive-first').textContent.startsWith('I answer about sessions')", "ms": 1000},
                         js("phrase('what is mum doing')"), {"eval": "[asked.length, document.querySelector('.dive').dataset.mode]"})
         evals = [g["eval"] for g in got if "eval" in g and g["eval"] not in (1, True)][-3:]
         self.assertEqual(evals[0], "At work: maps. Nobody is waiting for you.|")

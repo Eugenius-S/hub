@@ -303,6 +303,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   }
   // what the page knows without asking: who works, who waits, the limits
   function fact(what) {
+    if (what === "speed" || what === "can") return t(`web.dive.about_${what}`);
     const got = known[what]();
     if (what === "limits") return got.map((w) => t("web.dive.limit_left", { name: shortEngine(w.id), window: w.window.toLocaleLowerCase(), n: w.left })).join(" ") || t("web.dive.limit_none");
     if (what === "news") return got.length ? `${t("web.dive.news")} ${got.slice(0, 3).map((x) => `${named(x.id)}: ${x.text}`).join(" ")}${got.length > 3 ? ` +${got.length - 3}` : ""}` : `${t("web.dive.news_none")}.`;
