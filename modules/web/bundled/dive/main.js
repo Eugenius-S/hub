@@ -15,6 +15,7 @@ import { setLiveKey } from "/static/js/livekey.js";
 import { createCloud } from "./cloud.js";
 import { createEars } from "./ears.js";
 import { release } from "./controls.js";
+import { settled } from "./look.js";
 import { after, called, context, obey, places, pressable, spoken, theirs } from "./intents.js";
 import { createLoop, meant } from "./loop.js";
 import { createPhrases, plain, without } from "./phrases.js";
@@ -50,6 +51,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   let talking = false, soundFrom = 0, quiet = 0, silent = 0, idle = 0, typed = 0, hands = 0, saidFrom = 0, round = 0;
   const asked = new Map();     // phrase number → what the model is doing about it: { no, text, ahead, then, acted, doing, plan }
   const ends = [];             // who waits for the end of a plan: { no, ok }
+  let led = null;              // the plain beginning done ahead: { key, plan, from }
   let held = null;             // an answer that waits for what a newer phrase turns out to be
   let latest = 0;              // the newest phrase answered on the plate
   let spoke = 0;               // when the hub last said or did something for the person
@@ -253,6 +255,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     }
     runner.freeze();   // a text may come without its beginning heard: a send does not go under it either
     awake();
+    if (!mine) unled(text);
     const kind = words.kind(text);
     if (kind) { if (mine) drop(before.sent.no); return own[kind](text); }
     if (words.refuses(text)) { forget(mine ? early.no - 1 : no); runner.stop(); question = null; }   // "no, open maps": the request itself stays
@@ -285,8 +288,33 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     asked.set(n, a);
     if (!ahead) draw();
     watch(a);
-    pass(a);
+    const got = a.then ? null : leadOf(text);
+    if (got) begin(a, got); else pass(a);
     return n;
+  }
+  const leadOf = (text) => quick.lead(text, { focus: recent(), places: places(), controls: pressable(), theirs: theirs() });
+  const keyOf = (got) => got && [got.do, got.id || "", got.want ?? ""].join(" ");
+  // "open the settings and …": the page does the plain beginning at once, as it does a plain request, and the model goes on
+  // from there. The same beginning asked about again (the words went on) is not done twice
+  async function begin(a, got) {
+    const key = keyOf(got);
+    a.acted = true;
+    if (led?.key === key && led.from === soundFrom && runner.state().no === led.plan) a.plan = led.plan;
+    else {
+      const what = obey(got, a.text, { focus });
+      if (what.steps) {
+        if (what.about) focus = what.about;
+        for (const s of what.steps) s.swift = true;
+        await new Promise((ok) => run(what.steps, "", true, { over: () => { drop(a.no); ok(); }, begun: (n) => { a.plan = n; led = { key, plan: n, from: soundFrom }; ends.push({ no: n, ok }); } }));
+        await settled();
+      }
+    }
+    if (asked.get(a.no) === a) pass(a);
+  }
+  // the finished text begins otherwise: what was done by the live words is taken back
+  function unled(text) {
+    if (!led || led.from !== soundFrom || runner.state().no !== led.plan || keyOf(leadOf(text)) === led.key || keyOf(request(text)) === led.key) return;
+    led = null; forget(); if (runner.busy()) runner.stop(); runner.undo();
   }
   // the phrase to the model: with the data of one session, or with the names of the page and the tools
   function pass(a) {

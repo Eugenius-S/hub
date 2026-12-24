@@ -24,13 +24,18 @@ const pressing = (id, want) => { const c = byId(id); return c ? { steps: [press(
 const CONTROLS = 40;   // of them the model gets: the page's tabs, buttons and switches in sight
 const MOST = 140;   // names the model gets: a big hub has hundreds of sleeping sessions, and each name costs time
 
+// what is on the screen: a section by its id, else the session
+function here() {
+  const section = /^#\/settings\/([\w-]+)/.exec(location.hash)?.[1];
+  return section ? `set-${section}` : Object.keys(PAGES).find((id) => location.hash === PAGES[id]) || S.cur?.name || "";
+}
 // what the model sees with the phrase: names, never the words of a feed, of a card or of a message. The sessions named in
 // the phrase, the hub with its agents, the rest from the newest
 export function context(_, extra = {}, text = "") {
   const table = (rows, most) => Object.fromEntries(rows.slice(0, most).map(([id, title]) => [id, title.slice(0, 80)]));
   const said = ` ${plain(text)} `, rank = (s) => (said.includes(` ${plain(s.name)} `) || extra.near?.includes(s.name) ? 3 : s.name === S.cur?.name || s.kind === "hub" || s.system ? 2 : s.role === "agent" ? 1 : 0);
   const rows = live().map((x) => [rank(x), x.last_out || 0, x]).sort((a, b) => b[0] - a[0] || b[1] - a[1]).map(([, , x]) => [x.name, sessionName(x.name)]);
-  return { sessions: table(rows, MOST), active: S.cur?.name || "", focus: "", notes: false, list: listOrder(),
+  return { sessions: table(rows, MOST), active: here(), focus: "", notes: false, list: listOrder(),
     places: Object.fromEntries([...Object.keys(PAGES).map((id) => [id, t(`web.dive.${id.replace("-", "_")}`)]), ...views().map((v) => [v.id, v.title]),
       ...sectionNames().map((x) => [`set-${x.id}`, `${t("web.dive.to_settings")}: ${x.title}`])]),
     screen: secrets() ? {} : table(own().filter((x) => x.option === undefined).map((c) => [c.id, c.title]), CONTROLS), cards: table(cards().map((c) => [c.id, c.name]), 20), ...extra };
@@ -104,7 +109,7 @@ const calls = {
   open: ({ id = "", asked }, text, { then }) => {
     // a place is opened, a button is pressed: the phrase that only asks to find and open does not come to a button this way
     if (then === "open" && /^c\d+$/.test(id)) return wrong("That is a control, not a place: it is not pressed for this phrase.");
-    if (asked !== undefined && !plain(text).includes(plain(asked) || "?")) return wrong("These words are not in the phrase: it does not ask to open anything. A question is read and answered."); if (id === S.cur?.name) return wrong("It is on the screen already. Nothing to do: finish."); const got = oneOf.open(id); return got.say === "clarify" ? wrong("There is nothing with this id. Look again.") : got; },
+    if (asked !== undefined && !plain(text).includes(plain(asked) || "?")) return wrong("These words are not in the phrase: it does not ask to open anything. A question is read and answered."); if (id === here()) return wrong("It is on the screen already. Go on with the rest, or finish."); const got = oneOf.open(id); return got.say === "clarify" ? wrong("There is nothing with this id. Look again.") : got; },
   press: ({ id, on }) => (byId(id) ? pressing(id, typeof on === "boolean" ? on : null) : wrong("There is no such control on the screen now. Look again.")),
   type: ({ id, text = "" }) => { const step = typing(id, text); return step ? { steps: [step] } : wrong("There is no such field on the screen now. Look again."); },
   scroll: ({ where }) => (["down", "up", "end", "top"].includes(where) ? { steps: [acts.scroll(where)] } : wrong("Say where: down, up, end or top.")),

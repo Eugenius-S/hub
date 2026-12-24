@@ -6,7 +6,8 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-24
-- Voice control: requests of several steps go through. A press is no longer reported as "only your own press" when the page
+- Voice control: requests of several steps go through, and the plain beginning of one ("open the settings and …") is done at
+  once, before the rest has been worked out. A press is no longer reported as "only your own press" when the page
   has merely asked the hub something of its own at that moment; "find the session that mended the relay and open it" is a
   task, not words for the search field; "open it" is about the session the answer named first. Words heard wrong end in
   "Didn't get" sooner, an answer to the question before does not flash before the new one, and the lines of the sessions

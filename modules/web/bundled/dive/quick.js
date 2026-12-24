@@ -104,7 +104,15 @@ export function createQuick(t, sounds) {
     const p = polite(plain(text), words.hey), open = head(p, words.open);
     return (open && named(cut(p, open), items, (rest) => sounds.rank(rest, items, FAINT).map((x) => ({ ...x, long: sounds.long(rest) })))) || [];
   }
+  const FIRST = new Set(["open", "press", "back", "home", "list", "close", "next", "prev", "down", "up", "end", "top"]);
   return {
+    // "open the settings and turn on …": the plain request the phrase begins with, when more comes after it
+    lead(text, world) {
+      const all = polite(plain(text), words.hey).split(" "), ands = new Set(["and", "then", ...plain(t("web.dive.say_and")).split(" ")]), i = all.findIndex((w, n) => n > 1 && ands.has(w));
+      if (i < 0 || !all.slice(i).some((w) => !ands.has(w))) return null;
+      const got = this.read(all.slice(0, i).join(" "), world);
+      return got && FIRST.has(got.do) && got.sure && !got.wait ? got : null;
+    },
     // world: { places: [{ id, names }], controls: [{ id, names }] } → { do, … } or null
     read(text, world) {
       const p = polite(plain(text), words.hey);

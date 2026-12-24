@@ -90,7 +90,7 @@ const task = (d) => `${d.state}, ${ago(d.since)}: ${cut(d.words || d.context, 20
 // a word of the request is there by its beginning: the endings differ, the same word in another language comes from the model too
 const stems = (words) => plain(words || "").split(" ").filter((w) => w.length > 2).map((w) => w.slice(0, Math.max(4, w.length - 2)));
 // when it last did something: an executor may have said nothing to anybody
-const lately = (s) => Math.max(s.gist?.ts || 0, s.out_head_ts || 0, s.away?.ts || 0, ["working", "waiting"].includes(s.status) ? s.since || 0 : 0);   // going to sleep is nothing done
+const lately = (s) => Math.max(s.gist?.ts || 0, s.out_head_ts || 0, s.away?.ts || 0, ["working", "waiting"].includes(s.status) ? s.since || 0 : 0) || s.since || 0;   // going to sleep is nothing done
 function sessions({ words, state, minutes }) {
   const own = stems(words), since = minutes > 0 ? Date.now() / 1000 - minutes * 60 : 0, spoke = (s) => s.gist?.ts || s.out_head_ts || 0;
   const score = (s) => { const name = plain(s.name), all = ` ${plain([s.name, s.about, gist(s), s.away?.text, s.recap?.text].join(" "))}`; return own.reduce((n, w) => n + (name.includes(w) ? 3 : all.includes(` ${w}`) ? 1 : 0), 0); };
