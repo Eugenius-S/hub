@@ -6219,7 +6219,7 @@
  "web.dive.how": "Pour arrêter : « stop », Échap, un clic ou un défilement",
  "web.dive.how_touch": "Pour arrêter : « stop » ou un toucher",
  "web.dive.key": "Commande vocale",
- "web.dive.limit_left": "{name}, {window} : il reste {n} %.",
+ "web.dive.limit_left": "{name}, {window} : il reste {n} %",
  "web.dive.limit_none": "Les limites ne sont pas encore connues",
  "web.dive.listening": "À l'écoute",
  "web.dive.manifest_description": "Commande vocale de la page : demandez ce que fait une session et lisez la réponse, ou dites quoi faire, et le hub le fait étape par étape : il ouvre, cherche, appuie, remplit un champ, place vos mots dans le champ d'une session. Un petit panneau au-dessus de la page indique ce que fait le hub ; un appui ou « stop » rend la main sur la page, sa croix coupe le micro. Le son est envoyé à OpenAI via votre connexion ChatGPT dans Codex, uniquement quand le micro est activé ; pour une réponse, la partie du fil ou de l'écran concernée l'est aussi, jamais les secrets",

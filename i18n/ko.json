@@ -6137,7 +6137,7 @@
  "web.dive.how": "중지: “멈춰”, Esc, 클릭 또는 스크롤",
  "web.dive.how_touch": "중지: “멈춰” 또는 터치",
  "web.dive.key": "음성 제어",
- "web.dive.limit_left": "{name}, {window}: {n}% 남음.",
+ "web.dive.limit_left": "{name}, {window}: {n}% 남음",
  "web.dive.limit_none": "아직 한도를 알 수 없습니다",
  "web.dive.listening": "듣는 중",
  "web.dive.manifest_description": "음성으로 페이지 조작: 세션이 무엇을 하는지 묻고 답을 읽거나, 할 일을 말하면 허브가 단계별로 실행합니다. 열기, 검색, 누르기, 필드 채우기, 내 말을 세션 입력란에 넣기까지. 페이지 위의 작은 패널에 허브가 하는 일이 표시되며, 한 번 누르거나 “멈춰”라고 하면 페이지 제어가 돌아오고, × 버튼으로 마이크를 끕니다. 소리는 마이크가 켜져 있는 동안에만 Codex의 ChatGPT 로그인으로 OpenAI에 전송됩니다. 답을 위해 물어본 피드나 화면 부분도 함께 전송되지만, 비밀 정보는 절대 전송되지 않습니다",

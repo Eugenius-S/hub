@@ -3,6 +3,7 @@ page as the listening part hands them: a question is read and answered and touch
 what stands in a feed is never a request."""
 import tests  # noqa: F401 — keep the machine's settings out
 import json
+import time
 import unittest
 
 from tests import test_dive_e2e as D
@@ -107,6 +108,12 @@ class Loop(D.Dive):
         self.assertEqual(evals[0], "At work: maps. Nobody is waiting for you.|")
         self.assertTrue(evals[1].startswith("Within the last hour: maps: Cuts the tiles of the south."), evals[1])
         self.assertEqual(evals[2][0], 0)
+
+    def test_the_limits_left_are_told_window_by_window(self):
+        soon = time.time() + 3600
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.35, "resets": soon}, "seven_day": {"used": 0.51, "resets": soon}})
+        got = self.page(*self.start(), {"until": "!!D.hub.snapshot().limits?.windows", "ms": 5000}, js("phrase('how much of the limit is left')"), {"eval": "document.querySelector('.dive-first').textContent"})
+        self.assertEqual(got[-1]["eval"], "Claude, 5 hours: 65% left; Claude, week: 49% left.")
 
     def test_an_answer_by_the_live_words_goes_when_the_finished_text_is_another(self):
         got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, DO, js(f"{self.LIVE}('What is maps doing')"),

@@ -6196,7 +6196,7 @@
  "web.dive.how": "Abbrechen: „stopp“, Esc, Klick oder Scrollen",
  "web.dive.how_touch": "Abbrechen: „stopp“ oder Berühren",
  "web.dive.key": "Sprachsteuerung",
- "web.dive.limit_left": "{name}, {window}: noch {n}% übrig.",
+ "web.dive.limit_left": "{name}, {window}: noch {n}% übrig",
  "web.dive.limit_none": "Die Limits sind noch nicht bekannt",
  "web.dive.listening": "Höre zu",
  "web.dive.manifest_description": "Sprachsteuerung der Seite: Fragen Sie, was eine Sitzung macht, und hören Sie die Antwort, oder sagen Sie, was zu tun ist, und der Hub erledigt es Schritt für Schritt: öffnet, sucht, klickt, füllt ein Feld aus, setzt Ihre Worte in das Feld einer Sitzung. Eine kleine Leiste über der Seite zeigt, was der Hub gerade tut; ein Klick oder „stopp“ setzt die Seite zurück, ihr Kreuz schaltet das Mikrofon aus. Der Ton geht nur bei eingeschaltetem Mikrofon an OpenAI, über Ihre ChatGPT-Anmeldung in Codex; für eine Antwort auch der erfragte Teil des Feeds oder des Bildschirms, niemals die Geheimnisse",

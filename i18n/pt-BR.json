@@ -6209,7 +6209,7 @@
  "web.dive.how": "Para parar: “parar”, Esc, um clique ou rolagem",
  "web.dive.how_touch": "Para parar: “parar” ou um toque",
  "web.dive.key": "Controle por voz",
- "web.dive.limit_left": "{name}, {window}: restam {n}%.",
+ "web.dive.limit_left": "{name}, {window}: restam {n}%",
  "web.dive.limit_none": "Os limites ainda não são conhecidos",
  "web.dive.listening": "Ouvindo",
  "web.dive.manifest_description": "Controle da página por voz: pergunte o que uma sessão está fazendo e leia a resposta, ou diga o que fazer, e o hub faz passo a passo: abre, pesquisa, clica, preenche um campo, coloca suas palavras no campo de uma sessão. Um pequeno painel sobre a página mostra o que o hub está fazendo; um clique ou “parar” devolve a página a você, e o X do painel desliga o microfone. O áudio vai para a OpenAI com o seu login do ChatGPT no Codex, só enquanto o microfone estiver ligado; para uma resposta, vai também a parte do feed ou da tela sobre a qual você pergunta, nunca os segredos",

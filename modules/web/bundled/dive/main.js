@@ -334,9 +334,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   }
   // what the page knows without asking: who works, who waits, the limits
   function fact(what) {
-    if (what === "speed" || what === "can") return t(`web.dive.about_${what}`);
+    if (what === "speed") return t("web.dive.about_speed");
+    if (what === "can") return t("web.dive.about_can");
     const got = known[what]();
-    if (what === "limits") return got.map((w) => t("web.dive.limit_left", { name: shortEngine(w.id), window: w.window.toLocaleLowerCase(), n: w.left })).join(" ") || t("web.dive.limit_none");
+    if (what === "limits") return `${got.map((w) => t("web.dive.limit_left", { name: shortEngine(w.id), window: w.window.toLocaleLowerCase(), n: w.left })).join("; ") || t("web.dive.limit_none")}.`;
     if (what === "news") return got.length ? `${t("web.dive.news")} ${got.slice(0, 3).map((x) => `${named(x.id)}: ${x.text}`).join(" ")}${got.length > 3 ? ` +${got.length - 3}` : ""}` : `${t("web.dive.news_none")}.`;
     if (what === "waiting") return got.length ? `${t("web.dive.wait_one", { names: got.map(named).join(", ") })}.` : `${t("web.dive.nobody")}.`;
     return got.length ? `${t("web.dive.works_now", { names: got.slice(0, 8).map(named).join(", ") })}${got.length > 8 ? ` +${got.length - 8}` : ""}.` : `${t("web.dive.works_none")}.`;
@@ -459,7 +460,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     held = null; latest = a.no; forget(a.no - 1);
     // the answer is short; the rest — for the asking, by the word or by this press
     const id = a.id || (a.then && focus), more = id && !a.details ? { press: () => { awake(); tellAbout(id, a.text, true); }, label: t("web.dive.details") } : {};
-    const head = a.head ? t(`web.dive.brief_${a.head.kind}`, { name: named(a.head.id), text: a.head.text }) : "", own = link(words, names(words));
+    const head = a.head ? t({ waits: "web.dive.brief_waits", works: "web.dive.brief_works", rests: "web.dive.brief_rests" }[a.head.kind], { name: named(a.head.id), text: a.head.text }) : "", own = link(words, names(words));
     say({ line: head && own ? `${head}${/[.!?\u2026]$/.test(head) ? "" : "."} ${own}` : head || own, more: a.head?.ts ? ago(a.head.ts) : "", long: true, from: a, ...more });
   }
   // the sessions an answer names, in the order of its words; each stands there as a press
