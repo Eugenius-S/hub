@@ -37,6 +37,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   as they were a few minutes ago plus everything since, and the hub reads the day's journal anew in the background.
   Before, the page stayed empty all that time, up to 44 seconds on a busy machine. Works from the second restart on: the
   first one still has nothing to start from
+- A question card no longer jumps right after a chat is opened. It was drawn while the feed was still loading, and the
+  messages that came a moment later pushed it down: a click made in that moment could press another option and send it
+  as your answer. The card now comes together with the feed; if the feed does not load, the card is shown without it.
+  Reload the page
 - Test browsers left behind by a killed test run or a demo recording are found and stopped, also when the run had a
   temporary folder of its own
 - Voice control: "Send again" on dictated words that were not delivered answers no card that has opened since, like the

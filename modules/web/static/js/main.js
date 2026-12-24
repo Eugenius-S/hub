@@ -993,13 +993,15 @@ function feed(s, live) {
   }
   // the queue now lives in the "Waiting for you" strip above the input field (strip.js), not at the end of the feed
   // a question to the owner comes last in the feed, inside its scroll
-  return withCards(f, inner, s, live);
+  return withCards(f, inner, s, live, !items.length && !loaded(s.name) && !failed(s.name));
 }
-// question cards come last in the feed (in an excerpt too); those already standing in the feed stay in place
-function withCards(f, inner, s, live) {
+// question cards come last in the feed (in an excerpt too); those already standing in the feed stay in place.
+// wait — the feed's rows are still on their way ("Loading the feed…"): a new card comes together with them. Drawn before, it
+// was pushed down by the rows a moment later, and a press aimed at one option (or at the microphone) answered with another
+function withCards(f, inner, s, live, wait = false) {
   const cards = ownerCards(s);
   if (live && cards.some((c) => c.parentNode === live)) f.__stay = cards;   // do not move them
-  else inner.append(...cards);
+  else if (!wait) inner.append(...cards);
   f.append(inner);
   return f;
 }

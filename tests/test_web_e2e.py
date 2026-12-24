@@ -28470,6 +28470,9 @@ class PageInChrome(test_web.WebTest):
         mic = ".ask-card .other-row .dictate.mini"
         shown = f"(() => {{ const b = document.querySelector('{mic}'); return !!b && !b.hidden; }})()"
         return mic, [{"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"errors": 1500}, {"until": shown, "ms": 9000},
+                     # the mouse is aimed first and pressed after: the card must stand still by then
+                     {"until": f"(() => {{ const y = document.querySelector('{mic}').getBoundingClientRect().top, w = window; "
+                               "if (w.__y !== y) { w.__y = y; w.__at = Date.now(); } return Date.now() - w.__at > 700; })()", "ms": 9000},
                      {"eval": self.real_mic_stub(ms)}]
 
     def card_mic_finish(self, mic, steps):
@@ -28483,6 +28486,30 @@ class PageInChrome(test_web.WebTest):
         self.assertIn("stop", got[n + 1]["eval"][0].split(), got[n + 1])
         self.assertEqual(got[n + 1]["eval"][1], 0, got[n + 1])
         self.assertTrue(got[-1]["eval"][0] > 1400, got[-1])   # base64 of more than 1 KB: not a header
+
+    CARD_TOPS = ("window.__tops = []; { const f = () => { const c = document.querySelector('main .ask-card'), y = c && Math.round(c.getBoundingClientRect().top); "
+                 "if (c && window.__tops.at(-1) !== y) window.__tops.push(y); requestAnimationFrame(f); }; f(); }")
+
+    def test_a_question_card_comes_with_the_feed_and_does_not_move_under_the_pointer(self):
+        # the card was drawn under "Loading the feed\u2026", and the rows that came a moment later pushed it down: a click aimed at
+        # the microphone landed on option B and sent it as the owner's answer. The feed is held here, so no timing is involved
+        self.card_mic_page(0)
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": CleanTheme.SK_HOLD + ";" + self.CARD_TOPS},
+                        {"until": "!!document.querySelector('main .feed-loading') && window.__held.length > 0", "ms": 9000}, {"sleep": 400},
+                        {"eval": "window.__tops.slice()"}, {"eval": "window.fetch = window.__fetch, window.__release(), 1"},
+                        {"until": "!!document.querySelector('main .ask-card') && !document.querySelector('main .feed-loading')", "ms": 9000},
+                        {"sleep": 700}, {"eval": "window.__tops"})
+        self.assertEqual(len(got[-1]["eval"]), 1, got[-1])   # drawn once, in its place
+        self.assertEqual(got[3]["eval"], [], got[3])
+
+    def test_a_question_card_is_shown_when_the_feed_does_not_load(self):
+        # the card waits for the feed only while the feed is on its way: with a feed that failed it is there to be answered
+        self.card_mic_page(0)
+        broken = ("{ const of = window.fetch; window.fetch = (u, ...r) => String(u).startsWith('/api/timeline') "
+                  "? Promise.reject(new TypeError('no network')) : of(u, ...r); }")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": broken},
+                        {"until": "!!document.querySelector('main .feed-wait') && !!document.querySelector('main .ask-card')", "ms": 9000})
+        self.assertTrue(got[-1]["until"], got[-1])
 
     def test_card_mic_click_records_until_the_second_click_with_a_real_recorder(self):
         # 11.12: the microphone of a question card, real MediaRecorder and real mouse: a tap starts the recording, it goes
