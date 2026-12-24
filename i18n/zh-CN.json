@@ -6137,7 +6137,7 @@
  "web.dive.how": "停止方式：说“停”、按 Esc、点击或滚动",
  "web.dive.how_touch": "停止方式：说“停”或触摸屏幕",
  "web.dive.key": "语音控制",
- "web.dive.limit_left": "{name}，{window}：剩余 {n}%。",
+ "web.dive.limit_left": "{name}，{window}：剩余 {n}%",
  "web.dive.limit_none": "额度暂时未知",
  "web.dive.listening": "正在听",
  "web.dive.manifest_description": "用语音控制页面：问某个会话在做什么并朗读回答，或说出要做的事，Hub 会一步步完成：打开、搜索、点击、填写字段、把您的话填入会话的输入框。页面上的小浮窗会显示 Hub 正在做什么，点一下或说“停”即可收回页面控制，点浮窗上的叉号会关闭麦克风。声音仅在麦克风开启时，通过您在 Codex 中的 ChatGPT 登录发送给 OpenAI；为了回答，您问到的那部分消息流或屏幕内容也会发送，但绝不包括密钥",

@@ -6196,7 +6196,7 @@
  "web.dive.how": "Durdurmak için: “dur”, Esc, tıklama veya kaydırma",
  "web.dive.how_touch": "Durdurmak için: “dur” veya dokunma",
  "web.dive.key": "Sesle kontrol",
- "web.dive.limit_left": "{name}, {window}: %{n} kaldı.",
+ "web.dive.limit_left": "{name}, {window}: %{n} kaldı",
  "web.dive.limit_none": "Limitler henüz bilinmiyor",
  "web.dive.listening": "Dinliyorum",
  "web.dive.manifest_description": "Sayfanın sesle kontrolü: bir oturumun ne yaptığını sorup yanıtı okuyun ya da ne yapılacağını söyleyin, hub adım adım yapsın: açar, arar, basar, alan doldurur, sözlerinizi bir oturumun alanına yazar. Sayfanın üstündeki küçük bir pano hub'ın ne yaptığını gösterir; tek basış ya da “dur” sayfayı geri alır, çarpısı mikrofonu kapatır. Ses, yalnızca mikrofon açıkken Codex'teki ChatGPT girişinizle OpenAI'ye gider; yanıt için sorduğunuz akış veya ekran bölümü de gider, gizli bilgiler asla gitmez",
