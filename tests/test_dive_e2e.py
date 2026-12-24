@@ -17,7 +17,7 @@ UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms"
         window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, ask: async (no, text) => { asked.push([no, text]); return window.unheard || {}; }, tell: (id, text, ok) => told.push([id, text, ok]), drop: (no) => gone.push(no) }) });
         window.phrase = (text) => { D.hear.speech(true); D.hear.live(text); D.hear.speech(false); D.hear.final(text); };
         window.plan = async (...steps) => { const no = asked.at(-1)[0], last = { ignore: '-', clarify: '?' };
-          for (const [tool, id, from] of steps) { if (last[tool]) return D.hear.answer({ no, text: last[tool] }); await D.hear.call({ no, id: 'x', tool, args: { id, from } }); }
+          for (const [tool, id, from] of steps) { if (last[tool]) return D.hear.answer({ no, text: last[tool] }); await D.hear.call({ no, id: 'x', tool, args: { to: 'hub', id, from } }); }
           D.hear.answer({ no, text: '.' }); }; return !!D; })"""},
       {"until": "!!window.D", "ms": 5000}, {"eval": "(D.turn(true), 1)"}]
 MODE = "document.querySelector('.dive').dataset.mode"
@@ -144,7 +144,7 @@ class Dive(E.PageInChrome):
 
     def test_a_stop_word_closes_what_was_said_and_a_late_plan_does_nothing(self):
         got = self.page(*self.at(), js("phrase('is billing done yet')"), js("D.hear.speech(true)"), js("D.hear.live('stop')"),
-                        js("D.hear.call({ no: asked.at(-1)[0], id: 'x', tool: 'open', args: { id: 'billing' } })"), js("D.hear.final('Stop.')"), {"sleep": 700},
+                        js("D.hear.call({ no: asked.at(-1)[0], id: 'x', tool: 'open', args: { to: 'hub', id: 'billing' } })"), js("D.hear.final('Stop.')"), {"sleep": 700},
                         {"eval": "[location.hash, D.runner.state().mode, D.on]"})
         self.assertEqual(got[-1]["eval"], ["#/s/design", "idle", True])
 
@@ -324,7 +324,7 @@ class Dive(E.PageInChrome):
 
     def test_the_model_reads_the_live_words_ahead_and_what_it_does_waits_for_the_finished_text(self):
         got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, js(f"{self.LIVE}('Is billing done yet')"), {"until": "asked.length === 1", "ms": 3000},
-                        js("D.hear.call({ no: asked[0][0], id: 'x', tool: 'open', args: { id: 'billing' } })"), {"sleep": 500}, {"eval": "location.hash"},
+                        js("D.hear.call({ no: asked[0][0], id: 'x', tool: 'open', args: { to: 'hub', id: 'billing' } })"), {"sleep": 500}, {"eval": "location.hash"},
                         js("(D.hear.speech(false), D.hear.final('Is billing done yet?'))"), {"until": "location.hash === '#/s/billing'", "ms": 4000}, {"eval": "asked.length"})
         self.assertEqual((got[-4]["eval"], got[-1]["eval"]), ("#/s/design", 1))
 

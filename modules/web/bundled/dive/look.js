@@ -1,7 +1,7 @@
 // What stands on the screen, for a request that has several steps: its title, what can be pressed and in what state, the
 // fields and the buttons that are only the person's. And typing into a field. The secrets are not looked at at all.
 import { S } from "/static/js/state.js";
-import { controls, guardedly, stateOf, theirs } from "./controls.js";
+import { controls, guardedly, refusedNow, stateOf, theirs } from "./controls.js";
 
 const MOST = 80, TEXT = 6000;
 const FIELD = 'input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="time"], input[type="date"], input[type="url"], input[type="email"], textarea';
@@ -75,8 +75,13 @@ export function typing(id, text) {
     f.node.value = v;
     for (const kind of ["input", "change"]) f.node.dispatchEvent(new Event(kind, { bubbles: true }));
   });
-  return { id: "type", name: f.name, text, target: () => f.node, guard: () => f.node.isConnected && !secrets(),
-    run() { f.node.focus({ preventScroll: true }); put(text); },
-    check: () => f.node.value === text,
+  const step = { id: "type", name: f.name, text, target: () => f.node, guard: () => f.node.isConnected && !secrets(),
+    async run() {
+      f.node.focus({ preventScroll: true }); put(text);
+      for (let i = 0; i < 10 && !refusedNow(); i++) await new Promise((r) => setTimeout(r, 20));   // a field that saves by itself
+      step.refused = refusedNow();
+    },
+    check: () => f.node.value === text && !step.refused,
     undo() { if (f.node.value !== text) return "kept"; put(was); return "undone"; } };
+  return step;
 }

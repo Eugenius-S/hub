@@ -8,8 +8,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 ## 2026-12-24
 - Voice control answers questions and is no longer bound to a list of commands. Ask "what is billing doing", "why has maps
   stopped", "who is working and who waits for me", "what is new", "how much of the limit is left", "what does it say here":
-  the hub reads the session or the screen itself and answers in the plate in a sentence or two. The name in the answer
-  opens the session, "More details" (a press or the words) tells the rest; scrolling and clicking meanwhile does not lose
+  the hub reads the session or the screen itself and answers in the plate in a sentence or two. The session's own line
+  stands there within a second of your last word, and the rest is added to it as it comes. The name in the answer opens
+  the session, "More details" (a press or the words) tells the rest; scrolling and clicking meanwhile does not lose
   the answer, and nothing is opened or typed for a question. What to do can be said in your own words, several steps at
   once: "open the settings and turn on large pictures", "find the session that mended the relay and open it". Words for a
   session still go into its field when you say so ("ask it when it will finish") and leave only by "send". Unchanged:

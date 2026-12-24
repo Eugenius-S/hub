@@ -5432,6 +5432,7 @@
  "web.dive.say_go_waiting": "who is waiting|who's waiting|what is waiting|what's waiting|who needs me+for|me|now",
  "web.dive.say_go_working": "who is working|who works+now",
  "web.dive.say_hey": "hub|hey hub|okay hub",
+ "web.dive.say_hub": "session|agent|hub|card|schedule|limit|task|screen|page",
  "web.dive.say_it": "it|he|she|him|her|that one|this one",
  "web.dive.say_kind": "the|session|chat|agent|section|tab|page|button|menu|to",
  "web.dive.say_letters": "ay=a|bee=b|cee,see=c|dee=d|ee=e|ef=f|gee=g|aitch=h|eye=i|jay=j|kay=k|el=l|em=m|en=n|oh=o|pee=p|cue=q|ar=r|ess=s|tee=t|vee=v|ex=x|zee,zed=z",

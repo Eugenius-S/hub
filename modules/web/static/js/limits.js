@@ -29,6 +29,8 @@ function codexWin(name) {
     : mins % 60 === 0 ? t("web.limits.cx_f_hours", { n: mins / 60 }) : t("web.limits.cx_f_minutes", { n: mins });
 }
 
+export const windowName = (name) => NAMES[name] || codexWin(name) || name;
+
 // compact, no bars, in the status line under the input: just the 5-hour window and its percentage, then the week and
 // its percentage: "5 h 47% · week 68%"; the reset time goes in the tooltip (Codex: the share left, "left" in the tooltip)
 export function limitsLine() {

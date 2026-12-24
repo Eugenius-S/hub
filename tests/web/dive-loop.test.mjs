@@ -11,7 +11,7 @@ function bench(over = {}) {
     reply: (id, text, ok) => log.push(`${id}: ${ok ? "ok" : "no"} ${text}`), end: (_a, got) => log.push(`end ${got.text}`), ...over });
   return { loop, log, phrase: (more = {}) => ({ no: 1, text: "what is maps doing", ahead: false, ...more }) };
 }
-const call = (tool, args = {}, id = tool) => ({ id, tool, args });
+const call = (tool, args = {}, id = tool) => ({ id, tool, args: { to: "hub", ...args } });
 
 test("after a question has been read nothing can be done on the page, whatever stands in the feed", async () => {
   const { loop, log, phrase } = bench(), a = phrase();
@@ -72,6 +72,24 @@ test("steps go one after another; what could not be read or done is said so", as
   open(); await Promise.all(all);
   await loop.call(a, call("sessions", { then: "act" }));
   assert.deepEqual(log, ["open: ok ok", "press: ok ok", "back: no It did not work.", "sessions: no It could not be read now."]);
+});
+
+test("a phrase said to people stays theirs, whatever the next call says", async () => {
+  const { loop, log, phrase } = bench(), a = phrase();
+  await loop.call(a, call("open", { id: "maps", to: "people" })); await loop.call(a, call("open", { id: "maps" }));
+  const b = phrase(); await loop.call(b, { id: "x", tool: "open", args: { id: "maps" } });
+  assert.ok(log.length === 3 && log.every((x) => x.includes("no It is not said to the hub")), log.join("\n"));
+});
+
+test("an answer shows as it is written, also by the live words; a mark and an act do not", async () => {
+  const seen = [], { loop, log, phrase } = bench({ busy: (_a, words) => { if (words) seen.push(words); } }), a = phrase({ ahead: true });
+  loop.part(a, "maps is");   // nothing has been read yet: what the phrase asks for is not known
+  await loop.call(a, call("session", { id: "maps", then: "answer" }));
+  for (const x of ["?", " ", "maps", " is asleep"]) loop.part(a, x);
+  loop.answer(a, { text: "maps is asleep" });
+  assert.deepEqual([seen, log.at(-1)], [["? maps", "? maps is asleep"], "end maps is asleep"]);
+  const b = phrase({ ahead: true, then: "answer" }); loop.answer(b, { text: "-" });
+  assert.equal(b.answer.text, "-");
 });
 
 test("what its last word means", () => {

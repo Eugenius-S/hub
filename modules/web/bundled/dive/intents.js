@@ -101,10 +101,13 @@ export const obey = (got, text, state) => (["down", "up", "end", "top"].includes
 // a call of the model → the same kind of answer; `bad` — it goes back to the model alone, the person is told nothing
 const wrong = (bad) => ({ bad });
 const calls = {
-  open: ({ id = "", asked }, text) => { if (asked !== undefined && !plain(text).includes(plain(asked) || "?")) return wrong("These words are not in the phrase: it does not ask to open anything. A question is read and answered."); if (id === S.cur?.name) return wrong("It is on the screen already. Nothing to do: finish."); const got = oneOf.open(id); return got.say === "clarify" ? wrong("There is nothing with this id. Look again.") : got; },
+  open: ({ id = "", asked }, text, { then }) => {
+    // a place is opened, a button is pressed: the phrase that only asks to find and open does not come to a button this way
+    if (then === "open" && /^c\d+$/.test(id)) return wrong("That is a control, not a place: it is not pressed for this phrase.");
+    if (asked !== undefined && !plain(text).includes(plain(asked) || "?")) return wrong("These words are not in the phrase: it does not ask to open anything. A question is read and answered."); if (id === S.cur?.name) return wrong("It is on the screen already. Nothing to do: finish."); const got = oneOf.open(id); return got.say === "clarify" ? wrong("There is nothing with this id. Look again.") : got; },
   press: ({ id, on }) => (byId(id) ? pressing(id, typeof on === "boolean" ? on : null) : wrong("There is no such control on the screen now. Look again.")),
   type: ({ id, text = "" }) => { const step = typing(id, text); return step ? { steps: [step] } : wrong("There is no such field on the screen now. Look again."); },
-  scroll: ({ to }) => ({ steps: [acts.scroll(to)] }),
+  scroll: ({ where }) => (["down", "up", "end", "top"].includes(where) ? { steps: [acts.scroll(where)] } : wrong("Say where: down, up, end or top.")),
   back: () => { const got = oneOf.back(); return got.steps ? got : wrong("There is nowhere to go back to."); },
   undo: () => ({ undo: true }),
   // the person's own words, cut from the phrase: the model gives only where they begin

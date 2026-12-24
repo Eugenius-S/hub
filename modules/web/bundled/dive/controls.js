@@ -49,6 +49,7 @@ function guard() {
 }
 // a change made by voice in some other way than a press: what it writes goes by the same list
 export function guardedly(run, words = "") { guard.words = words; guard(); return under(run); }
+export const refusedNow = () => blocked;   // the write that the last such change has caused was not let through
 export const release = () => { until = 0; };   // the person's own hand: what it starts is theirs
 
 // --- what there is to press

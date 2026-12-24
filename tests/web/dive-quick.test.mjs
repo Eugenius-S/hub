@@ -61,3 +61,21 @@ test("talk that is a little like a name opens nothing by itself", () => {
   const quick = make("en"), items = ["billing", "tiles-dev", "maps", "design", "search", "docs", "reports"].map((n) => ({ id: n, names: [n] }));
   for (const text of ["show me the details", "show me the results"]) assert.equal(quick.sole(text, items), "", text);
 });
+test("questions people ask each other do not reach the model; those with something of the hub do", () => {
+  const quick = make("en"), { places } = world("en");
+  for (const text of ["What is mum doing?", "Who is cooking tonight", "How is Helen?", "What did she say?", "Why is the car in the yard"]) assert.equal(quick.foreign(text, places), true, text);
+  for (const text of ["Which session mended the relay?", "What is on the screen?", "Is billing done with the refunds?", "Open maps", "Ask billing what it does", "How fast is this working?"]) assert.equal(quick.foreign(text, places), false, text);
+  assert.equal(quick.foreign("What did she say?", places, "maps"), false);   // right after the hub has spoken of maps
+});
+test("it and more are about the session last spoken of, and about nothing when that was long ago", () => {
+  const quick = make("en"), here = world("en");
+  assert.equal(quick.read("open it", { ...here, focus: "maps" }).id, "maps");
+  assert.deepEqual([quick.read("what is it doing", { ...here, focus: "maps" }).do, quick.read("more details", { ...here, focus: "maps" }).do], ["ask", "more"]);
+  assert.deepEqual([quick.read("open it", here), quick.read("more details", here)], [null, null]);
+});
+test("a question of other words that names one session goes with its data; a request for it does not", () => {
+  const quick = make("en"), { places } = world("en");
+  assert.equal(quick.about("Is billing done with the refunds?", places), "billing");
+  assert.equal(quick.about("Ask billing what it does", places), "");
+  assert.equal(quick.about("Open billing, what is there", places), "");
+});
