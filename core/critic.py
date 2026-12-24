@@ -188,8 +188,11 @@ def _inside(path, folder):
 # runs in a week with paths separated by spaces
 NOTE_TEXT = ("The critic is on. Before a decision on prod, money, architecture or storage, a proposal of a mass launch and "
              "a result you call final — the draft into a file and `{form}`, e.g. `{example}`: another model "
-             "will try to refute it. Fix what holds, drop what doesn't with a reason; to the owner one line in their "
-             "language \"critic: <what it disputed> → <what changed>\". Not needed: a yes/no answer, a routine status.")
+             "will try to refute it. It answers in 2–6 minutes, up to 15: in Claude Code run it with run_in_background, "
+             "output to a file, with no `timeout` or `alarm` of your own around it (any time limit cuts the answer "
+             "off), and do not ask again while it runs. Fix what holds, drop what doesn't with a reason; to the owner "
+             "one line in their language \"critic: <what it disputed> → <what changed>\". Not needed: a yes/no answer, "
+             "a routine status.")
 FORM = 'hub critic <draft> [--task "<the task in one line>"] [--evidence path,path] [--dir <folder>]'
 
 

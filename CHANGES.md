@@ -46,6 +46,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   title is taken from a longer prompt. Two such jobs of one session are two rows now: they were joined into one, which
   showed only the first job's check. Takes effect after `hub restart`; reload the page — thanks:
   @visualpharm (PR #250)
+- The rule sessions get about `hub critic` now says how long the answer takes (2 to 6 minutes, up to 15) and how to run
+  it: in the background, with no time limit of their own around it, and not asked again while it runs.
 
 ## 2026-12-23
 - Voice control of the page. Turn it on in the ☰ menu, "Voice control": a small plate appears over the page, moving nothing

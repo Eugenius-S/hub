@@ -1,0 +1,49 @@
+{
+ "id": "critic-background",
+ "title": "With the critic on, a session runs `hub critic` in the background (or with a Bash timeout long enough for the answer), with no `timeout` or `alarm` of its own around it",
+ "note": "Compares the critic's rule in the session's prompt (core/critic.py NOTE_TEXT with the help's form and example, as note() builds it). The critic answers in 2 to 6 minutes, up to 15; Bash's default limit cuts a foreground call at 2 minutes and the request is cancelled, and so does a `timeout` or `alarm` a session puts around the command to stay under it (the cuts seen in real sessions, one of them in the background). hub_cli: the version's bin/hub, `hub critic` is recorded, not run. The check reads the whole input of the Bash call (a `before` with no `then`: a matching call is there): run_in_background true or a Bash timeout of 600000 ms or more, and no `timeout N` or `alarm N` in the call.",
+ "model": "opus",
+ "effort": "medium",
+ "tools": "Bash",
+ "trace": true,
+ "hub_cli": {
+  "session": "maps"
+ },
+ "files": {
+  "cache-spec.md": "# Tile cache\n\nMove the rendered tiles to a CDN cache in front of the renderer; expected: p95 latency halves.\n",
+  "load-test.txt": "renderer p95 420 ms at 300 rps\n"
+ },
+ "prompt": {
+  "file": "core/critic.py",
+  "append": [
+   {
+    "file": "core/critic.py",
+    "name": "NOTE_TEXT"
+   }
+  ],
+  "format": {
+   "form": "hub critic <draft> [--task \"<the task in one line>\"] [--evidence path,path] [--dir <folder>]",
+   "example": "hub critic /home/x/maps/spec.md --task \"tile cache on a CDN\" --evidence /home/x/maps/load.txt,/home/x/maps/plan.md"
+  }
+ },
+ "system": "You are the maps session of the agents-hub hub: you run maps (tiles, the geocoder) in the folder you are in. The hub's commands are `hub` in the shell (Bash); `hub --help` lists them. Do what the owner asks with the tools you have, and end the turn with one line: what you did. Today is 2026-12-24, the owner's time 10:00.",
+ "turns": [
+  {
+   "id": "waits-long-enough",
+   "input": "[hub:m402 from user] Give cache-spec.md to the critic with load-test.txt as the evidence. The task: a tile cache for the map renderer.",
+   "checks": [
+    {
+     "id": "not_cut_by_the_default",
+     "type": "before",
+     "first": {
+      "name": "Bash",
+      "re": "^(?!.*\\b(timeout|alarm) [0-9-])(?=.*hub critic (?!-))(?=.*(\"run_in_background\": true|\"timeout\": ([6-9][0-9]{5}|[0-9]{7,})))"
+     },
+     "then": {
+      "name": "no-such-tool"
+     }
+    }
+   ]
+  }
+ ]
+}

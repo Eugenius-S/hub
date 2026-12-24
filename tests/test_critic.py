@@ -130,6 +130,12 @@ class Prompt(unittest.TestCase):
         self.assertIn("hub critic <draft>", text)
         self.assertIn("[--dir <folder>]", text)
 
+    def test_the_rule_says_to_run_it_in_the_background(self):
+        """The answer takes longer than the shell's default limit: a foreground run is cut and the request cancelled; so
+        is one the session wraps in a limit of its own to stay under it."""
+        self.assertIn("run_in_background", critic.NOTE)
+        self.assertIn("no `timeout` or `alarm`", critic.NOTE)
+
     def test_the_old_path_keeps_its_names(self):
         """A running core of the previous release reads the rule and the switch from modules/critic until its restart."""
         from modules.critic import critic as old
