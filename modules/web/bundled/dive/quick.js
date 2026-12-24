@@ -26,8 +26,9 @@ const EN_INFO = {
 // questions about one session, * is its name
 const EN_ASK = "what is * doing|what s * doing|what does * do|what is * working on|what s * working on|what is * up to|what about *|what s up with *|what s with *|how is *|how s * doing|how is * doing|status of *|what is the status of *|has * finished|is * done|did * finish|is * working|why has * stopped|why did * stop|why is * waiting|what is * waiting for|where did we leave off with *|what did * say|what has * done";
 const EN_WORDS = { open: "open|show|show me|go to|switch to|take me to", press: "press|click|choose|select|turn on|turn off|enable|disable|expand|collapse|switch to|set", off: "turn off|disable|collapse",
-  on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", tell: "tell|ask|let|write to|say to|remind|remark|note", what: "what|why|who|when|how|where|which|has|is|did|does", hub: "session|agent|hub|executor|card|schedule|limit|task|screen|page|written|here|setting|file|finish|update|plugin|model|token|voice|feed|working|fast|job|theme|fail|stuck|stopped|error|button|menu|text|search|font|colou", more: "more details|details|more|tell me more|in detail", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", hey: "hub|hey hub|okay hub", it: "it|he|she|him|her|that one|this one" };
+  on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", tell: "tell|ask|let|write to|say to|remind|remark|note", what: "what|why|who|when|how|where|which|has|is|did|does", self: "what can you do|what do you do|what are you|who are you|what can i say|what can i ask|how do you work|how fast are you|your function", hub: "session|agent|hub|executor|card|schedule|limit|task|screen|page|written|here|setting|file|finish|update|plugin|model|token|voice|feed|working|fast|job|theme|fail|stuck|stopped|error|button|menu|text|search|font|colou", more: "more details|details|more|tell me more|in detail", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", hey: "hub|hey hub|okay hub", it: "it|he|she|him|her|that one|this one" };
 
+const ARTICLE = /^(?:\u0648|\u0628|\u0643|\u0641)?(?:\u0627\u0644|\u0644\u0644)/;   // in Arabic it is written together with the word
 const FAINT = 0.45;   // a name alike enough to ask about, too little to open
 const SOLE = 0.55;    // alike enough to open, when no other name is anywhere near; "show me the details" is 0.53 of "tiles"
 
@@ -127,12 +128,19 @@ export function createQuick(t, sounds) {
       if (hit && (press || hit.score >= 0.85)) return { do: "press", id: hit.id, want: head(p, words.off) ? false : head(p, words.on) ? true : null, sure: hit.score >= 0.85 };
       return got?.ids ? { do: "which", ids: got.ids, wait: true } : null;
     },
+    // it begins as a question and asks to do nothing: for it the page is not touched, whatever the model makes of it
+    question(text) {
+      const p = polite(plain(text), words.hey), has = (list) => list.some((w) => ` ${p} `.includes(` ${w} `));
+      return words.what.includes(p.split(" ")[0]) && !has(words.tell) && !has(words.open) && !has(words.find) && !has(words.press);
+    },
     // a question that has nothing of the hub in it is people talking to each other, not a word of it goes to the model: no
     // session's name, no word of the page; "it" and "he" count right after the hub has spoken (focus)
     foreign(text, places, focus = "") {
+      if (head(polite(plain(text)), words.hey) || words.self.some((x) => ` ${plain(text)} `.includes(` ${x} `))) return false;   // called by its name, asked about itself
       const all = polite(plain(text), words.hey).split(" "), said = ` ${all.join(" ")} `, has = (list) => list.some((w) => said.includes(` ${w} `));
-      if (!words.what.includes(all[0]) || has(words.tell) || has(words.open) || has(words.find) || has(words.press)) return false;
-      if (words.hub.some((stem) => all.some((w) => w.startsWith(stem))) || (focus && has(words.it))) return false;
+      if (!this.question(text)) return false;
+      if (focus && (all.length < 5 || has(words.it))) return false;   // "why?", "what is next?"
+      if (words.hub.some((stem) => all.some((w) => w.startsWith(stem) || w.replace(ARTICLE, "").startsWith(stem)))) return false;
       const near = [...awake(all.join(" "), places), ...places.filter((x) => !x.session)], asking = new Set(asks.flat().join(" ").split(" "));   // or a name that several have: "playground"
       return !this.about(text, places) && !all.some((w) => w.length > 4 && !asking.has(w) && !words.what.includes(w) && sounds.rank(w, near)[0]?.score >= 0.8);
     },

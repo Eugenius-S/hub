@@ -6278,6 +6278,7 @@
  "web.dive.say_polite": "s'il te plaît|s'il vous plaît|maintenant|bon|alors|ok|d'accord|eh bien|vas-y|tu peux|vous pouvez|pourrais-tu|pourriez-vous",
  "web.dive.say_press": "appuie sur|appuyez sur|clique sur|cliquez sur|choisis|choisissez|sélectionne|sélectionnez|active|désactive|déplie|replie|passe à|règle",
  "web.dive.say_resume": "continue|termine",
+ "web.dive.say_self": "que sais-tu faire|que peux-tu faire|que savez-vous faire|qui es-tu|qui êtes-vous|comment tu fonctionnes|comment fonctionnes-tu|comment t'utiliser|que puis-je dire|que peut-on demander|à quelle vitesse|tu es rapide|tes fonctions",
  "web.dive.say_send": "envoie|envoie-le|envoie le message|envoie les remarques",
  "web.dive.say_stop": "stop|attends|une seconde",
  "web.dive.say_tell": "dis|dites|demande|demandez|transmets|transmettez|écris|écrivez|confie|confiez|qu'il|qu'elle|rappelle|rappelez",

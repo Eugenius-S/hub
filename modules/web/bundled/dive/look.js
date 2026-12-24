@@ -80,6 +80,7 @@ export function typing(id, text) {
       f.node.focus({ preventScroll: true }); put(text);
       for (let i = 0; i < 10 && !refusedNow(); i++) await new Promise((r) => setTimeout(r, 20));   // a field that saves by itself
       step.refused = refusedNow();
+      if (step.refused) put(was);   // the page shows what the hub has
     },
     check: () => f.node.value === text && !step.refused,
     undo() { if (f.node.value !== text) return "kept"; put(was); return "undone"; } };

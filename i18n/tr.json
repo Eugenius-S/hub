@@ -6255,6 +6255,7 @@
  "web.dive.say_polite": "lütfen|şimdi|peki|tamam|ok|yani|sonra|hadi|bir|olur mu",
  "web.dive.say_press": "bas|tıkla|seç|aç|kapat|etkinleştir|devre dışı bırak|genişlet|daralt|geç|ayarla",
  "web.dive.say_resume": "devam et|bitir",
+ "web.dive.say_self": "ne yapabilirsin|neler yapabilirsin|ne yapabiliyorsun|sen kimsin|kimsin|ne diyebilirim|ne sorabilirim|sana ne diyebilirim|nasıl çalışıyorsun|seni nasıl kullanırım|ne kadar hızlısın|ne kadar hızlı|hub ne yapabilir|işlevlerin ne",
  "web.dive.say_send": "gönder|gönder onu|mesajı gönder|notları gönder",
  "web.dive.say_stop": "dur|bekle|bir dakika",
  "web.dive.say_tell": "söyle|sor|ilet|yaz|hatırlat",

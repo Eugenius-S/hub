@@ -87,7 +87,7 @@ function sessions({ words, state, minutes }) {
 
 function windows() {
   const engines = limitEngines(), all = engines.length ? engines.map((e) => [e.id, e.limits]) : [[S.snap?.limits?.engine || "claude", S.snap?.limits]];
-  return all.flatMap(([id, lim]) => Object.entries(lim?.windows || {}).filter(([, w]) => typeof w.used === "number" && !(w.resets <= Date.now() / 1000)).map(([n, w]) => [id, n, w]));   // a window that has started anew has no reading yet
+  return all.flatMap(([id, lim]) => Object.entries(lim?.windows || {}).filter(([, w]) => typeof w.used === "number" && !(w.resets && w.resets <= Date.now() / 1000)).map(([n, w]) => [id, n, w]));   // a window that has started anew has no reading yet
 }
 const HUB = {
   cards: () => live().flatMap((s) => (s.pending || []).map((p) => `${p.qid || p.id} | ${s.name} | ${asked(p)[0] || cut(p.tool, 60)}`)),
@@ -108,7 +108,8 @@ async function search({ id, words }) {
   if (!live().some((s) => s.name === id)) return "There is no session with this id.";
   const own = (words || "").split(/\s+/).filter((w) => w.length > 2).slice(0, 3), hits = new Map(), end = performance.now() + WAIT;
   // the past comes in portions, the newest first: gone on with until there is enough, all is searched or the time is over
-  const one = async (w, tab) => {
+  const one = async (w, tab) => { try { return await portions(w, tab); } catch { return false; } };   // what was found by then stays
+  const portions = async (w, tab) => {
     for (let cursor = "", all = false; !all;) {
       const got = await get(`/api/history/search?session=${encodeURIComponent(id)}&q=${encodeURIComponent(w.length > 5 ? w.slice(0, -1) : w)}&before=999999999999&tab=${tab}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
       for (const h of got.hits || []) hits.set(h.key, h);
@@ -117,7 +118,7 @@ async function search({ id, words }) {
       cursor = got.cursor;
     }
   };
-  const whole = (await Promise.all(own.map((w) => one(w, `dive${++searches}`)))).every(Boolean);
+  const whole = (await Promise.all(own.slice(0, 2).map((w) => one(w, `dive${++searches}`)))).every(Boolean);
   const found = [...hits.values()].sort((a, b) => b.seq - a.seq).slice(0, HITS).map((h) => `${ago(h.ts)}: ${cut(h.snippet, 300)}`).join("\n");
   return [found || (whole ? "Not found." : "Not found in the newer part."), whole ? "" : "The older part has not been searched: do not say that it is not there."].filter(Boolean).join("\n");
 }

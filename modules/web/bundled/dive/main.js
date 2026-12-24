@@ -186,7 +186,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   }
 
   // nobody waits for the model about this phrase, about any phrase up to this one
-  function drop(n) { const a = asked.get(n); if (!a) return; asked.delete(n); loop.drop(a); mic.drop?.(n); }
+  function drop(n) { const a = asked.get(n); if (!a) return; if (a.ahead && note?.from === a) note = null; asked.delete(n); loop.drop(a); mic.drop?.(n); }
   function forget(upTo = no) { for (const n of [...asked.keys()]) if (n <= upTo) drop(n); }
 
   const recent = () => (Date.now() - spoke < FRESH ? focus : "");   // what "it" and "more" are about
@@ -252,7 +252,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     awake();
     const kind = words.kind(text);
     if (kind) { if (mine) drop(before.sent.no); return own[kind](text); }
-    if (words.refuses(text)) { forget(); runner.stop(); question = null; }
+    if (words.refuses(text)) { forget(mine ? early.no - 1 : no); runner.stop(); question = null; }   // "no, open maps": the request itself stays
     if (question?.names) {
       const names = question.said ? [question.said(text)].filter(Boolean) : dive.names(text);
       if (names.length === 1 && (question.said || bare(text, names[0]))) return pick(names[0]);
@@ -277,7 +277,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   // about — one session the question is about: its data goes with the question, one round without tools answers it
   function inquire(text, ahead = false, about = {}) {
     const n = ++no, a = { no: n, text, ahead, from: Date.now(), at: Date.now(), held: runner.busy() ? runner.state().no : 0, ...about };
-    if (a.id) { a.then = "answer"; a.doing = { tool: "session", id: a.id }; }
+    if (a.id) a.doing = { tool: "session", id: a.id };
+    if (a.id || quick.question(text)) a.then = "answer";
     asked.set(n, a);
     if (!ahead) draw();
     watch(a);
@@ -399,7 +400,6 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     // asked again with all that can be read of the session, then by the tools; under the same number, so the finished text
     // still finds it
     if (kind === "clarify" && !code) {
-      if (a.no < no && !a.ahead) return drop(a.no);
       if (a.full) a.id = ""; else a.full = true;   // by the tools it still only reads: `then` stays
       a.said = ""; a.at = Date.now();
       return pass(a);

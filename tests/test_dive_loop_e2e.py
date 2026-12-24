@@ -139,8 +139,18 @@ class Loop(D.Dive):
                         js("answer('billing has two left.')"), js("D.hear.answer({ no: old, text: 'maps is not done.' })"), {"sleep": 200}, {"eval": LINE})
         self.assertEqual(got[-1]["eval"], "billing has two left.|More details")
 
+    def test_a_request_that_begins_with_a_no_is_done(self):
+        got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, DO, js(f"{self.LIVE}('No, make the page dark')"), {"until": "asked.length === 1", "ms": 3000},
+                        js("(D.hear.speech(false), D.hear.final('No, make the page dark.'))"), *calls(["open", {"id": "set-theme"}]), {"sleep": 300}, {"eval": "[location.hash, asked.length]"})
+        self.assertEqual(got[-1]["eval"], ["#/settings/theme", 1])
+
+    def test_a_question_is_not_lost_to_talk_nearby(self):
+        got = self.page(*self.start(), js("phrase('is maps done with the north')"), js("window.old = asked.at(-1)[0]"), js("phrase('yes yes send it to him')"),
+                        js("D.hear.answer({ no: old, text: '?' })"), {"sleep": 500}, {"eval": "asked.map((x) => x[1])"})
+        self.assertEqual(got[-1]["eval"], ["is maps done with the north", "yes yes send it to him", "is maps done with the north"])
+
     def test_a_hand_on_the_page_ends_the_steps(self):
-        got = self.page(*self.start(), js("phrase('make the page dark please')"), *calls(["open", {"id": "set-theme"}]), {"mclick": "#main"}, *calls(["open", {"id": "maps"}], n=2),
+        got = self.page(*self.start(), js("phrase('make the page dark please')"), *calls(["open", {"id": "set-theme"}]), {"sleep": 500}, {"mclick": "#main"}, *calls(["open", {"id": "maps"}], n=2),
                         {"sleep": 400}, {"eval": "[location.hash, told.at(-1), gone.length]"})
         self.assertEqual(got[-1]["eval"], ["#/settings/theme", ["open", "The person has stopped it.", False], 1])
 
