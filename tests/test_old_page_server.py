@@ -231,6 +231,19 @@ class Fallbacks(unittest.TestCase):
         with mock.patch.object(platforms, "current", types.SimpleNamespace()):
             self.assertFalse(codestore._planted("notes.txt", path))
 
+    def test_the_page_starts_beside_an_older_paths_module(self):
+        # the "Files" server of the last release has its modules.files.paths in memory and loads the new page from disk:
+        # what this release added to that module is not there, and the page still checks a path inside its folder
+        code = ("import os\n"
+                "from modules.files import paths\n"
+                "for name in ('inner', 'leaves', 'reachable', 'remote', 'query'):\n"
+                "    vars(paths).pop(name, None)\n"
+                "from modules.web.server import inner\n"
+                "print([inner(r) for r in ('a/b.js', os.path.abspath('a'))])\n")
+        run = subprocess.run([sys.executable, "-X", "utf8", "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60)
+        self.assertEqual(run.returncode, 0, run.stderr[-600:])
+        self.assertEqual(run.stdout.strip(), repr(["a/b.js", ""]))
+
     def test_platform_names_exist_on_every_os(self):
         # the fallback is for the old adapter only: both adapters of this release have the name
         from platforms import posix, windows

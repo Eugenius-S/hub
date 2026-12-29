@@ -34,7 +34,7 @@ from modules.scheduler.clock import read_status  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
-from modules.files.paths import inner  # noqa: E402 — a path inside its folder
+from modules.files.within import inner  # noqa: E402 — a path inside its folder
 from modules.web import apphello, modelentry, pagecache, plainget, preload, refusallog, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import diveweb, linkweb  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
 from modules.web import stream_delta, stream_lean  # noqa: E402

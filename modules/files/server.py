@@ -32,7 +32,7 @@ from core.coretext import T  # noqa: E402
 from core.reducer import NAME  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from hosts import worktree  # noqa: E402
-from modules.files import imgthumb, lost, paths  # noqa: E402
+from modules.files import imgthumb, lost, paths, within  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -612,7 +612,7 @@ class Files:
         """(root, inner path) -> real path or None: no way outside the root, into hidden files, or through links outside."""
         roots = self.roots(local)
         base = roots.get(self.root_name(root, local, roots))
-        if not base or paths.leaves(rel or ""):
+        if not base or within.leaves(rel or ""):
             return None
         real = os.path.realpath(os.path.join(base, rel or ""))
         if not inside(real, base):
@@ -1249,7 +1249,7 @@ class Files:
             def static(self, base, rel):
                 """A page file, as for the hub page: the browser keeps it and asks (no-cache), and if unchanged, 304 without
                 a body; text is gzipped. Otherwise every file open pulled everything anew (18.10: ~0.4 MB, 4 MB with mermaid)."""
-                real = os.path.realpath(os.path.join(base, "" if paths.leaves(rel) else rel))
+                real = os.path.realpath(os.path.join(base, "" if within.leaves(rel) else rel))
                 kind = TYPES.get(os.path.splitext(real)[1])
                 if not kind or not real.startswith(os.path.realpath(base) + os.sep) or not os.path.isfile(real):
                     return self.send(404, {"error": say(self.lang, "files.no_file")})

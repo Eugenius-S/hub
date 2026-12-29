@@ -53,16 +53,6 @@ def remote(path):
     return os.sep == "\\" and os.path.expanduser(path).replace("/", "\\").startswith(("\\\\", "\\??\\"))
 
 
-def leaves(rel):
-    """rel is no inner path: it is absolute or names a disk."""
-    return os.path.isabs(rel) or bool(os.path.splitdrive(rel)[0])
-
-
-def inner(rel):
-    """rel, or "" (the folder itself) when joined onto a folder it would leave it."""
-    return "" if leaves(rel) else rel
-
-
 def reachable(path, roots):
     """False for a network path outside every root that is itself on the network (compared as text). roots() ->
     {name: base}, called only for a network path."""
