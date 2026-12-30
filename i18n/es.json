@@ -3669,6 +3669,7 @@
  "core.msg.who_owner": "el titular",
  "core.msg.who_owner_head": "El titular",
  "core.msg.who_owner_of": "del titular",
+ "core.msg.word_unread": "El mensaje {id} del titular a la sesión {name} lleva {minutes} minutos sin turno: llegó en mitad de un turno que terminó sin él. Empieza así: «{text}». Mira qué hace la sesión (`hub show {name}`) y asegúrate de que el titular reciba una respuesta.",
  "core.msg.worktree_kept": "Se conserva la copia de trabajo de la sesión eliminada {name}: {why}.",
  "core.msg.worktree_moved": "Los archivos que git ignora en la copia de trabajo de la sesión eliminada {name} están ahora en {path} (kept.json indica dónde estaban). Elimine la carpeta cuando ya no los necesite.",
  "core.msg.your_answer_head": "Esta es la respuesta del titular a tu pregunta {id} («{question}»)",

@@ -3646,6 +3646,7 @@
  "core.msg.who_owner": "der Inhaber",
  "core.msg.who_owner_head": "Der Inhaber",
  "core.msg.who_owner_of": "des Inhabers",
+ "core.msg.word_unread": "Die Nachricht {id} des Inhabers an die Sitzung {name} hat seit {minutes} Minuten keinen Durchlauf bekommen: Sie kam mitten in einem Durchlauf, der ohne sie endete. Sie beginnt so: „{text}“. Sieh nach, was die Sitzung tut (`hub show {name}`), und sorge dafür, dass der Inhaber eine Antwort bekommt.",
  "core.msg.worktree_kept": "Die Arbeitskopie der entfernten Sitzung {name} bleibt erhalten: {why}.",
  "core.msg.worktree_moved": "Die von git ignorierten Dateien aus der Arbeitskopie der entfernten Sitzung {name} liegen jetzt in {path} (kept.json zeigt, wo sie waren). Löschen Sie den Ordner, wenn sie nicht mehr gebraucht werden.",
  "core.msg.your_answer_head": "Das ist die Antwort des Inhabers auf deine Frage {id} («{question}»)",

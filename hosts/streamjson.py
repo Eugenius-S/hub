@@ -26,6 +26,7 @@ from core import execprofile, forms, journal, lessons, nestedclaude, ownclaude, 
 from core import catalog, coretext, criticscope, kit, parking, perms, redact
 from core.catalog import MCP_TIMEOUT, user_env
 from core.coretext import T
+from hosts import replay
 from hosts.common import LOST_NOTE, Trees, carry_transcript, prepare_stream_home, resume_lost, resume_on_disk, start_folder, write_hook_settings
 
 NESTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nested")   # the claude wrapper for sessions
@@ -168,7 +169,8 @@ class HookWatch:
     def __init__(self):
         self.starts = {}     # hook_id -> outcome (None until its response) of the SessionStart hooks now running
         self.doubt = False   # a UserPromptSubmit hook failed: the lines taken next get the fact; "took" — one got it
-        self.taken = set()   # ids of messages whose line claude took: a retelling after /compact repeats the line
+        # ids of messages whose line claude took: a retelling after /compact repeats the line; seen — hosts/replay.py
+        self.taken, self.seen = set(), replay.Seen()
 
     def line(self, msg, session_id, sent):
         """[(type, data)] of one output line; session_id — the process's conversation, sent — ids typed into it."""
@@ -194,7 +196,7 @@ class HookWatch:
                 b.get("text") or "" for b in content or [] if isinstance(b, dict) and b.get("type") == "text")
             from hooks.hub_hook import translate   # not at import: the hosts package imports without hooks/ (smoke step)
             fact, data = translate({"hook_event_name": "UserPromptSubmit", "prompt": text})
-            mid = data.get("marker")
+            mid = self.seen.note(data)
             if not mid or mid not in sent or mid in self.taken:
                 return []   # not a line the host typed into this process, or its retelling
             self.taken.add(mid)
@@ -1611,12 +1613,12 @@ class StreamHost(Trees):
             return GATEWAY_BYPASSED   # the core will take the gateway mark off it: an account switch, switching off, as without a gateway
         return "spawned"
 
-    def type(self, name, text, message=None, attachments=(), **_):
+    def type(self, name, text, message=None, attachments=(), again=False, **_):
         proc = self.procs.get(name)
         if not self.alive(name):
             raise RuntimeError("no process")
-        if message and message in proc.sent:
-            return "already sent"  # a write to stdin is not lost; a repeat by timeout must not double it
+        if done := replay.answer(proc, message, again):
+            return done   # written before
         text = self.mod_input(name, text, message)
         content = text
         images = [_image_block(a) for a in attachments or [] if str(a.get("mime", "")).startswith("image/")]

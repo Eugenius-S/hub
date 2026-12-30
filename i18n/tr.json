@@ -3646,6 +3646,7 @@
  "core.msg.who_owner": "sahip",
  "core.msg.who_owner_head": "Sahip",
  "core.msg.who_owner_of": "sahibin",
+ "core.msg.word_unread": "Sahibin {name} oturumuna gönderdiği {id} mesajı {minutes} dakikadır tur alamadı: mesaj, onu okumadan biten bir turun ortasında geldi. Şöyle başlıyor: \"{text}\". Oturumun ne yaptığına bak (`hub show {name}`) ve sahibin yanıt almasını sağla.",
  "core.msg.worktree_kept": "Silinen {name} oturumunun çalışma kopyası korundu: {why}.",
  "core.msg.worktree_moved": "Kaldırılan {name} oturumunun çalışma kopyasında git'in yok saydığı dosyalar artık {path} konumunda (eski yerleri kept.json içinde yazılı). Artık gerekmediklerinde klasörü silin.",
  "core.msg.your_answer_head": "Bu, kullanıcının {id} sorunuza («{question}») yanıtıdır",

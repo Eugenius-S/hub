@@ -61,7 +61,7 @@ def unread(st, msg):
 def back(st, sess, ids, ts):
     """Those of ids that are insertions of this session go back to its queue, each with the "FYI" that rode with it (to
     ride again). An "FYI" whose carrier was read stays: the session read it there, and no turn ever names it."""
-    from core import reducer
+    from core import reducer, wordnet
     done = []
     for mid in ids:
         m = st["messages"].get(mid)
@@ -77,6 +77,7 @@ def back(st, sess, ids, ts):
                 reducer._msg_move(f, "_aside", ts)
                 f.pop("delivered_at", None)
         _task_off(sess, m.get("delegation"))
+        wordnet.watch(st, m)
         done.append(m)
     return done
 
@@ -129,6 +130,7 @@ def left(st, sess, kind, source, ts):
     """The turn ended, or the process did (reducer._session_move): what the old one had in its stdin is gone with it.
     With a turn that ended (idle, or the process let go: the owner took it into his terminal, it ended itself) Claude Code
     read the insertion inside it (an insertion does not always get a turn with its mark) or starts the next turn on it."""
+    from core import wordnet
     sess.pop(HOLD, None)
     ids = sess.pop("inserted_unread", None)
     if kind == "session.exited" or kind == "session.started" and source not in ("clear", "compact"):
@@ -139,6 +141,7 @@ def left(st, sess, kind, source, ts):
         sess["stdin_unread"] = True   # the same process may start the next turn on it: queuebatch waits for that turn
     if kind == "session.exited" or kind == "session.started" and source != "compact":
         _run_outcomes_back(st, sess, ts)   # and /clear: a new Codex thread, the old one's input is gone
+    wordnet.unread(st, sess, ids, kind, source, ts)   # the owner's words no turn takes even so
 
 
 def _run_outcomes_back(st, sess, ts):

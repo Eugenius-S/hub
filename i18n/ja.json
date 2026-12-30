@@ -3615,6 +3615,7 @@
  "core.msg.who_owner": "オーナー",
  "core.msg.who_owner_head": "オーナー",
  "core.msg.who_owner_of": "オーナー",
+ "core.msg.word_unread": "セッション {name} へのオーナーのメッセージ {id} は {minutes} 分間ターンを得ていません。ターンの途中に届き、そのターンは読まずに終わりました。冒頭：「{text}」。セッションの状況を確認し（`hub show {name}`）、オーナーに必ず回答が届くようにしてください。",
  "core.msg.worktree_kept": "削除されたセッション {name} の作業コピーは残してあります: {why}。",
  "core.msg.worktree_moved": "削除したセッション {name} の作業コピーにあった git が無視するファイルは、現在 {path} にあります（元の場所は kept.json に記載）。不要になったらフォルダーを削除してください。",
  "core.msg.your_answer_head": "これはあなたの質問 {id}(「{question}」)へのオーナーの回答です",

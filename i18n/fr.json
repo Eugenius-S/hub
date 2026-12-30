@@ -3657,6 +3657,7 @@
  "core.msg.who_owner": "le propriétaire",
  "core.msg.who_owner_head": "Le propriétaire",
  "core.msg.who_owner_of": "du propriétaire",
+ "core.msg.word_unread": "Le message {id} du propriétaire à la session {name} est sans tour depuis {minutes} minutes : il est arrivé au milieu d'un tour qui s'est terminé sans lui. Il commence ainsi : « {text} ». Regarde ce que fait la session (`hub show {name}`) et veille à ce que le propriétaire reçoive une réponse.",
  "core.msg.worktree_kept": "La copie de travail de la session supprimée {name} est conservée : {why}.",
  "core.msg.worktree_moved": "Les fichiers ignorés par git dans la copie de travail de la session supprimée {name} se trouvent maintenant dans {path} (kept.json indique leur emplacement d'origine). Supprimez le dossier quand vous n'en aurez plus besoin.",
  "core.msg.your_answer_head": "Voici la réponse du propriétaire à ta question {id} (« {question} »)",

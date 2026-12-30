@@ -12,7 +12,7 @@ import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, insertback, journal, layout,
                   keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
-                  taskabout, tools, toolsuggest)
+                  taskabout, tools, toolsuggest, wordnet)
 from core.coretext import T
 from core.cutturn import CUT_CRASH, CUT_TURN  # noqa: F401 — the names other code and tests read here
 from core.dispatch import NEXT, Chain
@@ -1176,6 +1176,9 @@ def _decisions_and_deputies(st, ev, kind, data, actions, ctx):
     return NEXT
 
 
+APPLY.on("timer.fired")(wordnet.fired)   # before _timers, which takes every other one
+
+
 @APPLY.on("timer.fired")
 def _timers(st, ev, kind, data, actions, ctx):
     """The rest of the timers: a delegation's, the hub's, a network cut's, the turns hold's."""
@@ -2236,6 +2239,10 @@ def _modules_runs_schedule(st, ev, kind, data, actions, ctx):
 
 APPLY.on("core.started")(insertback.started)   # the processes of busy sessions are not known yet
 APPLY.on("host.error")(insertback.failed)   # a message put into a turn that the host could not type
+APPLY.on("core.started")(wordnet.begun)   # the owner's words no turn read (core/wordnet.py)
+APPLY.on("turn.started")(wordnet.started)
+APPLY.on("turn.stopped")(wordnet.stopped)
+APPLY.on("host.done")(wordnet.host_said)
 
 
 @APPLY.on("core.pruned", "core.slept", "core.dark", "core.imported", "core.started")
@@ -9104,7 +9111,7 @@ def injectable(msg):
     reply; an urgent one from the hub can be, since this turn's result becomes its reply too), "hand over your work", a
     schedule job, a core service message to an agent ("finish your CLAUDE.md")."""
     return not ((msg.get("delegation") and not msg.get("urgent")) or msg.get("schedule") or msg["text"].startswith(HANDOFF_MARK)
-                or msg["id"].endswith("x7") or msg.get("command"))   # a command mid-turn is just text
+                or msg["id"].endswith("x7") or msg.get("command") or msg.get(wordnet.OWN))   # a command mid-turn is just text
 
 
 # the reasons the fold and the watchdog compare (in one process, with these very constants)
@@ -10013,7 +10020,7 @@ def _typed(msg, ts, actions, note=""):
                if msg.get("from_owner") and not msg.get("command") else ""))
     actions.append({"do": "type", "session": msg["session"], "message": msg["id"],
                     "attempt": msg["attempt"], "attachments": files,
-                    "text": text + forms.quote_labels(tail) + (msg.get("batch_note") or "")})
+                    "text": text + forms.quote_labels(tail) + (msg.get("batch_note") or ""), **wordnet.typed(msg)})
 
 
 def _messages_of(st, name):
@@ -10049,6 +10056,6 @@ def pending_timers(state, now=None):
                   + (schedule.pending(state) if "schedule" in state else [])
                   + [(s["net_cut"]["due"], NET_TIMER + n, 0) for n, s in state.get("sessions", {}).items()
                      if s.get("net_cut") and n not in _awaited(state)]
-                  + (restart.hold_timer(state) if "sessions" in state else []) + cutturn.timer(state)
+                  + (restart.hold_timer(state) if "sessions" in state else []) + cutturn.timer(state) + wordnet.timers(state)
                   + (criticflow.pending(state) if state.get("critics") else []),
                   key=lambda x: x[0])

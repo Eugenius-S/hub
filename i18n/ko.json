@@ -3615,6 +3615,7 @@
  "core.msg.who_owner": "소유자",
  "core.msg.who_owner_head": "소유자",
  "core.msg.who_owner_of": "소유자",
+ "core.msg.word_unread": "세션 {name}에 보낸 소유자의 메시지 {id}이(가) {minutes}분째 턴을 받지 못했습니다. 턴 도중에 도착했고, 그 턴은 메시지를 읽지 않고 끝났습니다. 시작 부분: \"{text}\". 세션이 무엇을 하고 있는지 확인하고(`hub show {name}`) 소유자가 답을 받도록 하세요.",
  "core.msg.worktree_kept": "삭제된 세션 {name}의 작업 사본을 유지했습니다: {why}.",
  "core.msg.worktree_moved": "삭제된 세션 {name}의 작업 사본에서 git이 무시하던 파일은 이제 {path}에 있습니다(원래 위치는 kept.json 참고). 더 필요 없으면 폴더를 삭제하세요.",
  "core.msg.your_answer_head": "질문 {id}(«{question}»)에 대한 소유자의 답변입니다",

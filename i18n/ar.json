@@ -3770,6 +3770,7 @@
  "core.msg.who_owner": "المالك",
  "core.msg.who_owner_head": "المالك",
  "core.msg.who_owner_of": "المالك",
+ "core.msg.word_unread": "رسالة المالك {id} إلى الجلسة {name} بلا دور منذ {minutes} دقيقة: وصلت في منتصف دور انتهى دون أن يقرأها. تبدأ بـ: «{text}». انظر ماذا تفعل الجلسة (`hub show {name}`) وتأكد من أن المالك يحصل على إجابة.",
  "core.msg.worktree_kept": "أُبقيت نسخة العمل للجلسة المحذوفة {name}: {why}.",
  "core.msg.worktree_moved": "الملفات التي يتجاهلها git في نسخة العمل للجلسة المحذوفة {name} موجودة الآن في {path} (يوضّح kept.json أين كانت). احذف المجلد عندما لا تعود بحاجة إليها.",
  "core.msg.your_answer_head": "هذه إجابة المالك عن سؤالك {id} («{question}»)",

@@ -3615,6 +3615,7 @@
  "core.msg.who_owner": "所有者",
  "core.msg.who_owner_head": "所有者",
  "core.msg.who_owner_of": "所有者",
+ "core.msg.word_unread": "所有者发给会话 {name} 的消息 {id} 已有 {minutes} 分钟没有轮次处理：它在某个轮次中途到达，而该轮次结束时没有读到它。开头是：“{text}”。请查看该会话在做什么（`hub show {name}`），并确保所有者得到答复。",
  "core.msg.worktree_kept": "已删除会话 {name} 的工作副本被保留：{why}。",
  "core.msg.worktree_moved": "已删除会话 {name} 的工作副本中被 git 忽略的文件现位于 {path}（kept.json 记录了它们原来的位置）。不再需要时请删除该文件夹。",
  "core.msg.your_answer_head": "这是所有者对你的问题 {id}（“{question}”）的回答",

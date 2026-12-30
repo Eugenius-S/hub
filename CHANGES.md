@@ -11,6 +11,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   the message goes back to the queue and the session gets it with its next turn. Before, it stood as "delivered" though
   nobody had read it. A message the session did read is not sent again. Right after the hub starts, messages wait until
   it knows which sessions are still running. Nothing to turn on. Needs `hub restart`
+- Your own words no longer end in silence. If you wrote to a session in the middle of its turn and the turn ended without
+  them, a minute later the session gets them again as a turn of its own, once. If 15 minutes after that turn there is still
+  no turn with them, the hub gets one letter: the number of the message, the session and how it begins. What you cancelled
+  or stopped is left alone, and messages from before this update are not raised. Nothing to turn on. Needs `hub restart`
 
 ## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.

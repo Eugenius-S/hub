@@ -3650,6 +3650,7 @@
  "core.msg.who_owner": "o titular",
  "core.msg.who_owner_head": "O titular",
  "core.msg.who_owner_of": "do titular",
+ "core.msg.word_unread": "A mensagem {id} do titular para a sessão {name} está sem turno há {minutes} minutos: chegou no meio de um turno que terminou sem ela. Começa assim: \"{text}\". Veja o que a sessão está fazendo (`hub show {name}`) e garanta que o titular receba uma resposta.",
  "core.msg.worktree_kept": "A cópia de trabalho da sessão removida {name} foi mantida: {why}.",
  "core.msg.worktree_moved": "Os arquivos que o git ignora na cópia de trabalho da sessão removida {name} agora estão em {path} (o kept.json indica onde estavam). Apague a pasta quando não forem mais necessários.",
  "core.msg.your_answer_head": "Esta é a resposta do titular à sua pergunta {id} («{question}»)",

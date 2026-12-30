@@ -2309,9 +2309,10 @@ class Hub:
         session's own request is granted by the core (core/tools._self_grant), spec d3716993; ran_told: a command job's
         failure is told once (core/schedran.py); spoken: words sent by voice (core/spoken.py); bus_files_once: a letter of
         another hub held for its files goes to its reader once (core/busfilesfold.file_fact); hub_batch: the hub's queue
-        goes in batches (core/queuebatch.py); insert_back: an unread insertion returns to the queue (core/insertback.py)."""
+        goes in batches (core/queuebatch.py); insert_back: an unread insertion returns to the queue (core/insertback.py);
+        word_net: the owner's word no turn took gets a turn of its own, then a letter to the hub (core/wordnet.py)."""
         rel = self.app_release()
-        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "bus_files_once": 1, "hub_batch": 1, "insert_back": 1,
+        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "bus_files_once": 1, "hub_batch": 1, "insert_back": 1, "word_net": 1,
                 "host": getattr(self.host, "kind", "stream"), "tool_suggest": int((getattr(self, "config", None) or {}).get("tool_suggest") is not False), **busgate.started(getattr(self, "config", None)),   # bus_gate: hub.json bus.gate
                 **({"release": rel[0]} if rel else {}), **({"release_base": rel[1]} if rel and rel[1] != rel[0] else {})}
 

@@ -829,11 +829,12 @@ class CodexHost(StreamHost):
         return []
 
     # --- actions ----------------------------------------------------------------------------------------------------
-    def type(self, name, text, message=None, attachments=(), **_):
+    def type(self, name, text, message=None, attachments=(), again=False, **_):
+        """again: put into a turn that ended without it (core/wordnet.py); written once more unless it still waits here."""
         proc = self.procs.get(name)
         if not self.alive(name):
             raise RuntimeError("no process")
-        if message and message in proc.sent:
+        if message and message in proc.sent and not (again and message not in proc.message_of.values()):
             return "already sent"
         done = codex_cmds.intercept(self, name, proc, text, message=message, attachments=attachments)
         if done is not None:

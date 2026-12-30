@@ -3320,6 +3320,7 @@
  "core.msg.who_owner": "the owner",
  "core.msg.who_owner_head": "The owner",
  "core.msg.who_owner_of": "the owner",
+ "core.msg.word_unread": "The owner's message {id} to session {name} has had no turn for {minutes} minutes: it came in the middle of a turn that ended without it. It begins: \"{text}\". See what the session is doing (`hub show {name}`) and make sure the owner gets an answer.",
  "core.msg.worktree_kept": "The working copy of the removed session {name} is kept: {why}.",
  "core.msg.worktree_moved": "The files git ignores in the working copy of the removed session {name} are in {path} now (kept.json says where they were). Delete the folder when they are no longer needed.",
  "core.msg.your_answer_head": "This is the user's answer to your question {id} («{question}»)",
