@@ -95,7 +95,7 @@ def cloud_argv(state=None):
         return None
     from core import i18n
     from modules.voice import install
-    lang = install.base(i18n.current())
+    lang = install.base(i18n.owner())   # the recording is the owner's; a session's process speaks English
     return [sys.executable, CLOUD, "voice_cloud", "{wav}", "--state", state, *(["--lang", lang] if lang else [])]
 
 
