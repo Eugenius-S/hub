@@ -33,7 +33,7 @@ def outrun(line, shown, edit, limit):
 def records(st, rows, labels, now=None):
     """The delivery records of these messages as the page reads them (the snapshot's messages, the feed's own records);
     labels — views.MESSAGE_LABELS; now — the snapshot's clock (without it nothing is said about the restart hold)."""
-    # inserted mid-turn and no turn with its mark has started yet (reducer._unread): Claude Code reads stdin only between
+    # inserted mid-turn and no turn with its mark has started yet (insertback.unread): Claude Code reads stdin only between
     # steps, so "delivered" would say more than the core knows
     unread = {i for s in st["sessions"].values() for i in s.get("inserted_unread") or ()
               if (st["messages"].get(i) or {}).get("state") == "delivered"} if rows else set()

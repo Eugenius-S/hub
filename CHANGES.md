@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-29
+- A message that came in the middle of a session's turn is no longer lost when that turn is cut. If the session's process
+  ended before it read the message (a full restart of the hub, a crash), or the message could not be handed to it at all,
+  the message goes back to the queue and the session gets it with its next turn. Before, it stood as "delivered" though
+  nobody had read it. A message the session did read is not sent again. Right after the hub starts, messages wait until
+  it knows which sessions are still running. Nothing to turn on. Needs `hub restart`
+
 ## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
