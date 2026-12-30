@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-30
+- An executor no longer stays on "starting" for hours without a word. On a Mac short of memory for pipes, git and the hub
+  could wait for each other for good while the working copy of a big repo was being made, and every next executor of that
+  repo waited behind it. Now git reads its input from a file, and an executor waits for another copy of the same repo for
+  10 minutes at most: after that whoever asked for it hears that the repo is busy. A copy in the making for over 2 minutes
+  is told of once: which repo, how many minutes and what it waits for. Nothing to do on update
+
 ## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
