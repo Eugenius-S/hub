@@ -3783,7 +3783,7 @@ class Web:
                 if self.path == "/api/marketplaces":   # "Plugins": connected catalogs and their entries
                     from core import catalog, marketplaces
                     try:
-                        got = marketplaces.page(web.state_dir, catalog.config_path(web.state_dir))
+                        got = catalogicon.entries(marketplaces.page(web.state_dir, catalog.config_path(web.state_dir)), web.state_dir, web.config())
                     except (RuntimeError, ValueError, OSError) as err:   # hub.json has the wrong shape, git does not run
                         got = {"catalogs": [], "entries": [], "error": str(err)[:300]}
                     # "Claude and Codex plugins": what the hub installed from the engines' catalogs, with what is inside;

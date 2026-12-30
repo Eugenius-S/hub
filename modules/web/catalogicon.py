@@ -4,7 +4,9 @@ file — the icon of the plugin's own folder, as it was.
 
 The plugins go with every snapshot of the page, so git is read once per state of the catalogs and the installs (a new
 catalog commit, an install), not per plugin or request: the catalog file, the list of the icons, the icons in one call.
-What was read stays in memory, and the page's <img> takes it from there."""
+What was read stays in memory, and the page's <img> takes it from there.
+
+The rows of the catalog itself get only whether the icon is a tile (entries): read once per catalog commit too."""
 import json
 import os
 import threading
@@ -16,6 +18,8 @@ from core import catalog, codestore, marketplace, marketplaces, pluginicon
 RETRY = 60        # seconds until a catalog that did not read is tried again
 BATCH = 100       # icons per git call: a command line has a limit (32K characters on Windows)
 _LOCK = threading.Lock()
+_TILES_LOCK = threading.Lock()   # its own: opening the catalog does not hold up a snapshot
+_TILES = {}       # (state folder, catalog) -> {"key", "at", "failed", "names": the entries whose icon is a tile}
 _HELD = {}        # state folder -> {"key", "at", "failed", "rows": {plugin: (catalog, entry)}, "files": {(catalog, commit, entry): (bytes, ext)}}
 
 
@@ -70,6 +74,18 @@ def _blobs(repo, commit, paths):
     return {path: out[sha] for path, (sha, _) in found.items()}
 
 
+def _icons(state_dir, name, commit, entries):
+    """{entry's name: (bytes, extension)} of the entries whose icon is in the catalog at the commit."""
+    paths, blobs = sorted({e["icon"] for e in entries}), {}
+    for i in range(0, len(paths), BATCH):
+        blobs.update(_blobs(marketplace._repo(state_dir, name), commit, paths[i:i + BATCH]))
+    return {e["name"]: (blobs[e["icon"]], os.path.splitext(e["icon"])[1].lower()) for e in entries if e["icon"] in blobs}
+
+
+def _tile(data, ext):
+    return ext == ".svg" and bool(pluginicon.svg_source(data))
+
+
 def _load(state_dir, cats, exts):
     """(rows, files, failed) of every catalog; one that does not read leaves its plugins their own icons."""
     rows, files, failed = {}, {}, False
@@ -80,17 +96,14 @@ def _load(state_dir, cats, exts):
                 failed = True
                 continue
             entries = _entries(name, m, cat, exts)
-            paths = sorted({e["icon"] for e in entries.values()})
-            blobs = {}
-            for i in range(0, len(paths), BATCH):
-                blobs.update(_blobs(marketplace._repo(state_dir, name), m["commit"], paths[i:i + BATCH]))
+            icons = _icons(state_dir, name, m["commit"], list(entries.values()))
         except (RuntimeError, ValueError, OSError):
             failed = True
             continue
         for key, e in entries.items():
-            if e["icon"] in blobs:
+            if e["name"] in icons:
                 rows[key] = (name, e["name"])
-                files[(name, m["commit"], e["name"])] = (blobs[e["icon"]], os.path.splitext(e["icon"])[1].lower())
+                files[(name, m["commit"], e["name"])] = icons[e["name"]]
     return rows, files, failed
 
 
@@ -115,9 +128,37 @@ def over(plugins, state_dir, cfg):
         if p["name"] in got["rows"]:
             name, entry = got["rows"][p["name"]]
             data, ext = got["files"][(name, commits[(name, entry)], entry)]
-            p.update(icon_own=p["icon"], tile_own=p["tile"], tile=ext == ".svg" and bool(pluginicon.svg_source(data)),
+            p.update(icon_own=p["icon"], tile_own=p["tile"], tile=_tile(data, ext),
                      icon=f"/api/marketplaces/icon?catalog={quote(name)}&entry={quote(entry)}&v={commits[(name, entry)][:12]}")
     return plugins
+
+
+def _tiles(state_dir, name, m):
+    """The names of the catalog's entries whose icon is a tile; a catalog that did not read has none until RETRY."""
+    key = json.dumps(m, sort_keys=True)
+    with _TILES_LOCK:
+        got = _TILES.get((state_dir, name))
+        if not got or got["key"] != key or got["failed"] and time.monotonic() - got["at"] >= RETRY:
+            try:
+                cat, _ = marketplaces._read(state_dir, name, m)
+                icons = _icons(state_dir, name, m["commit"], [e for e in (cat or {}).get("entries", []) if e.get("icon")])
+                names, failed = {n for n, i in icons.items() if _tile(*i)}, cat is None
+            except (RuntimeError, ValueError, OSError):
+                names, failed = set(), True
+            got = _TILES[(state_dir, name)] = {"key": key, "at": time.monotonic(), "failed": failed, "names": names}
+        return got["names"]
+
+
+def entries(got, state_dir, cfg):
+    """marketplaces.page() with `tile` in every entry: the page draws a tile without the box of a picture. The address
+    names the commit here too: a catalog changes an icon without a new version of the plugin."""
+    cats = _catalogs(cfg, {e["catalog"] for e in got["entries"] if e["icon"]})
+    tiles = {name: _tiles(state_dir, name, m) for name, m in cats.items()}
+    for e in got["entries"]:
+        e["tile"] = e["name"] in tiles.get(e["catalog"], ())
+        if e["icon"] and e["catalog"] in cats:
+            e["icon"] += f"&v={cats[e['catalog']]['commit'][:12]}"
+    return got
 
 
 def file(state_dir, cfg, name, entry):

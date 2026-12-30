@@ -159,7 +159,81 @@ class Installed(test_web.WebTest):
             self.assertIn("icon_own", self.row())
 
 
+class Listed(Installed):
+    """The rows of the catalog itself ("Available to install" and the rest): `tile` of each entry in /api/marketplaces."""
+
+    def setUp(self):
+        super().setUp()
+        self.release(*self.mixed(), files={"icons/fox.svg": OLD, "icons/pic.png": "not a picture"})
+
+    def mixed(self):
+        """A new tile, an old picture, a raster one, a file that is not there, no icon at all."""
+        icons = {"owl": "owl.svg", "fox": "fox.svg", "pic": "pic.png", "gone": "gone.svg", "bare": None}
+        return [owl(name=n, source={"github": f"bob/{n}", "sha": "a" * 40}, **({"icon": f"icons/{i}"} if i else {}))
+                for n, i in icons.items()]
+
+    def listed(self):
+        code, body = self.req("GET", "/api/marketplaces")
+        self.assertEqual(code, 200, body)
+        got = json.loads(body)
+        self.assertNotIn("error", got)
+        return {e["name"]: e for e in got["entries"]}
+
+    def tiles(self):
+        return {n: e["tile"] for n, e in self.listed().items()}
+
+    def test_only_a_tile_of_the_hubs_make_is_a_tile_in_the_catalog(self):
+        self.assertEqual(self.tiles(), {"owl": True, "fox": False, "pic": False, "gone": False, "bare": False})
+        got = self.listed()
+        self.assertEqual([self.served(got[n]["icon"]) for n in ("owl", "fox")], [TILE, OLD])
+        self.assertIsNone(got["bare"]["icon"])
+
+    def test_a_new_icon_of_the_same_version_is_a_new_address(self):
+        # the page keeps the node of an icon by its address and version: with the same ones the old picture would stay
+        before = self.listed()["fox"]
+        self.release(*self.mixed(), files={"icons/fox.svg": TILE})
+        after = self.listed()["fox"]
+        self.assertEqual((before["version"], before["tile"], after["tile"]), (after["version"], False, True))
+        self.assertNotEqual(before["icon"], after["icon"])
+        self.assertEqual(self.served(after["icon"]), TILE)
+
+    def test_an_unreadable_catalog_does_not_break_the_page_or_its_neighbour(self):
+        cfg = self.cfg()
+        cfg["marketplaces"]["lost"] = {**cfg["marketplaces"]["shop"], "source": "https://example.com/lost.git"}
+        self.write(cfg)
+        self.assertTrue(self.tiles()["owl"])
+
+    def test_the_icons_are_read_once_per_catalog_commit(self):
+        from modules.web import catalogicon
+        with mock.patch.object(catalogicon, "_git", side_effect=catalogicon._git) as git:
+            self.tiles()
+            self.assertEqual([c.args[1] for c in git.call_args_list], ["ls-tree", "show"])
+            self.tiles()
+            self.assertEqual(git.call_count, 2)
+            self.release(*self.mixed(), files={"icons/fox.svg": TILE})
+            self.tiles()
+            self.assertEqual(git.call_count, 4)
+
+    def test_a_catalog_without_icons_is_not_read_for_them(self):
+        from modules.web import catalogicon
+        self.release(owl())
+        with mock.patch.object(catalogicon, "_git") as git:
+            self.assertEqual(self.tiles(), {"owl": False})
+        git.assert_not_called()
+
+    def test_icons_that_did_not_read_leave_the_rows_and_are_tried_later(self):
+        from modules.web import catalogicon
+        with mock.patch.object(catalogicon, "_git", side_effect=RuntimeError("git does not start")) as git:
+            self.assertEqual(set(self.tiles().values()), {False})
+            self.tiles()
+            self.assertEqual(git.call_count, 1)
+        self.assertFalse(self.tiles()["owl"])
+        with mock.patch.object(catalogicon, "RETRY", 0):
+            self.assertTrue(self.tiles()["owl"])
+
+
 def load_tests(loader, standard, pattern):
     suite = unittest.TestSuite()
-    suite.addTests(Installed(n) for n in Installed.__dict__ if n.startswith("test"))
+    for case in (Installed, Listed):
+        suite.addTests(case(n) for n in case.__dict__ if n.startswith("test"))
     return suite
