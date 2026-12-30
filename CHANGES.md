@@ -5,6 +5,12 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-30
+- A plugin installed from a marketplace wears the icon of its marketplace entry in the list of the installed. When a
+  marketplace gives its plugins new icons, the list shows them at once, without a new version of each plugin, and a new
+  version that still carries the old picture does not bring it back. Plugins from elsewhere, and those whose entry has no
+  icon, keep their own. Nothing to set; on update restart the page: `hub restart web`
+
 ## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now

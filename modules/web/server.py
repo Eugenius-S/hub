@@ -35,7 +35,7 @@ from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.web import apphello, modelentry, pagecache, plainget, preload, refusallog, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
-from modules.web import diveweb, linkweb  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
+from modules.web import catalogicon, diveweb, linkweb  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
 from modules.web import stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
 
@@ -2550,7 +2550,7 @@ class Web:
                         # its process keeps exiting by itself: {code, count, at} from hub-up, otherwise None
                         "exits": exits.get(f"ext:{name}"),
                         **({"market": ext["market"]} if isinstance(ext.get("market"), str) else {})})
-        return out
+        return catalogicon.over(out, self.state_dir, self.config())
 
     def plugin_manifest(self, path):
         """The hub-plugin.json of a plugin's folder; {} when there is none or it is not an object."""
@@ -3796,12 +3796,11 @@ class Web:
                         pass   # the page keeps its own view of them (from the entries and the snapshot's catalog)
                     return self.send(200, json.dumps({**got, "official": marketplaces.OFFICIAL_NAME}, ensure_ascii=False))
                 if self.path.startswith("/api/marketplaces/icon?"):  # an entry's icon — from the catalog clone, for <img> only
-                    from core import catalog, marketplaces
                     from modules.market import market
                     q = parse_qs(urlparse(self.path).query)
                     try:
-                        got = marketplaces.icon(web.state_dir, catalog.config_path(web.state_dir),
-                                                (q.get("catalog") or [""])[0], (q.get("entry") or [""])[0])
+                        got = catalogicon.file(web.state_dir, web.config(),
+                                               (q.get("catalog") or [""])[0], (q.get("entry") or [""])[0])
                     except (RuntimeError, ValueError, OSError):
                         got = None
                     kind = market.ICON_TYPES.get(got[1]) if got else None
