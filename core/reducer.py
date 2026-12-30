@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hookblock, hubrun, identity, journal, layout,
                   keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
@@ -1294,41 +1294,8 @@ def _turn_result(st, ev, kind, data, actions, ctx):
         if blocked:
             # a refusal is not an answer (hook text and the prompt echo): STOPPED for the assignment, not an "answer" for the owner (owner_out)
             data = {**data, "is_error": True}
-        if blocked and hook_sess:
-            # a session hook deliberately refused the prompt (exit 2 / decision:block): the model did not read it,
-            # although the core hook (hooks run in parallel) has already recorded the marked turn; cancel the delivery
-            # and tell the sender the reason. No restart or retry: the same hook would refuse again. The marked turn's
-            # messages, if no Stop followed it (the session is mid-turn); if the core hook was too late, whatever is
-            # being typed; a turn without a mark (terminal): what was typed waits for its own turn, leave it alone
-            if hook_sess["state"] == "busy":
-                # this prompt's, not the turn's: the model read what an earlier prompt of the turn carried (turn_also
-                # keeps the whole turn)
-                took = [st["messages"].get(mid or "")
-                        for mid in (hook_sess.get("turn_marker"), *(hook_sess.get("prompt_also") or ()))]
-            else:
-                took = [m for m in _messages_of(st, hook_sess["name"]) if m["state"] == "typing"]
-            # the reason is without the script path ("[/path/hook.sh]: ", exit 2) and without the prompt echo ("Original prompt: ...")
-            why = re.sub(r"^\s*\[[^\]\n]*\]:\s*", "", re.split(r"\n\s*Original prompt:", blocked.group(1))[0]).strip()
-            failed = set()
-            for m in took:
-                if m and m["session"] == hook_sess["name"] and m["state"] in ("typing", "delivered"):
-                    _msg_move(m, "_blocked", ev["ts"])
-                    failed.add(m["id"])
-                    m.pop("delivered_at", None)
-                    # the eyes badge on one taken by the turn: it will get no result-answer (_settle is silent at turns 0)
-                    _badge(st, m["id"], None)
-                    if m["id"] in (hook_sess.get("eyes") or []):
-                        hook_sess["eyes"].remove(m["id"])
-                    m["reason"] = "blocked by hook"
-                    if why:
-                        m["hook"] = why[:300]
-            # the model did not read them: they are no part of what the turn took (_took, _terminal_note)
-            if failed and hook_sess.get("turn_also"):
-                left = [m for m in hook_sess["turn_also"] if m not in failed]
-                if left:
-                    hook_sess["turn_also"] = left
-                else:
-                    hook_sess.pop("turn_also")
+        if blocked and hook_sess:   # the model did not read the prompt: cancel its delivery (core/hookblock.py)
+            hookblock.cancel(st, hook_sess, blocked, ev["ts"], _messages_of, _msg_move, _badge)
         replied = {d["id"] for d in st["delegations"].values() if d["state"] == "replied"}
         cut_task = (st["sessions"].get(ev.get("entity")) or {}).get("delegation")
         # who else tells the owner this result: before the reply, it moves the task and the askers
@@ -2263,7 +2230,7 @@ def _core_facts(st, ev, kind, data, actions, ctx):
     if kind == "core.started":
         st["started"], st["started_seq"] = ev["ts"], ev["seq"]   # uptime in "About" and core/restart.behind
         taskabout.started(st, data.get("task_about"))
-        queuebatch.started(st, data)   # the hub's queue in batches
+        queuebatch.started(st, data)   # the hub's queue in batches; a refused batch comes again
         if "ui_lang_default" not in st:
             # the interface language with no setting (core/i18n.py human): a hub whose history began before languages
             # stays Russian; a start without the i18n mark is a previous core, with the mark and no history a new hub

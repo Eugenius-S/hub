@@ -17,6 +17,7 @@ The liaison reads one at a time: its turns are on whose words went out (busstate
 from core import chain, delegations, forms, liaison
 
 MARK = "hub_batch"   # core.started and the state: this core gives the hub its queue in batches
+AGAIN = "batch_again"   # the same: this core brings a batch a hook refused back to the queue (core/hookblock.py)
 NOTE = "hub_note"    # on a core message to the hub: about other sessions, it does not decide whose turn it is
 MAX = 10             # messages in one input, the head included
 CHARS = 20000        # and the riders' texts together no longer than this
@@ -26,21 +27,22 @@ HEAD = ("More messages waited in your queue behind this one. Answer each as if i
         "— with `hub send <session>`.")
 # a message with one of these decides the turn by itself (key)
 ALONE = ("urgent", "held", "handover", "builtin", "delegation", "for_delegation", "answers_question", "worded", "re",
-         "from_owner", "hubbus", "about", "attachments", "attach_failed")
+         "from_owner", "hubbus", "about", "attachments", "attach_failed", "alone")
 ANY = "any"   # a core note about another session's hand-in (lessons): it rides with any head (key)
 
 
 def started(st, data):
-    """core.started: the hub's queue goes in batches from here on. Kept with the seq of this start: an earlier core
+    """core.started: what this core does from here on (MARK, AGAIN). Kept with the seq of this start: an earlier core
     after a rollback leaves the field in its snapshots, but moves started_seq on (as core/taskabout.started)."""
-    if data.get(MARK):
-        st[MARK] = st["started_seq"]
-    else:
-        st.pop(MARK, None)
+    for mark in (MARK, AGAIN):
+        if data.get(mark):
+            st[mark] = st["started_seq"]
+        else:
+            st.pop(mark, None)
 
 
-def on(st):
-    return MARK in st and st[MARK] == st.get("started_seq")
+def on(st, mark=MARK):
+    return mark in st and st[mark] == st.get("started_seq")
 
 
 def noted(st, extra, alone):
