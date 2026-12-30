@@ -5,6 +5,12 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-30
+- The hub no longer asks for a recap of a session it has just put to sleep. There was no process to type the request into,
+  so such a turn left an error in the journal
+- A recording that a session transcribes (`hub voice transcribe`) is heard in your language: with the cloud recognition
+  chosen, the recognizer was told the recording was in English
+
 ## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
